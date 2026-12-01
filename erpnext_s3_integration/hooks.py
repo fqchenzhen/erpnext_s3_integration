@@ -61,7 +61,3 @@ website_redirects = [
 	}
 ]
 
-# Optional cross-app hook: business apps can request retagging without importing us.
-object_storage_retention_sync_handlers = [
-	"erpnext_s3_integration.object_storage.classification.refresh_document_retention"
-]

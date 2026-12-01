@@ -595,8 +595,8 @@ class TestClassification(UnitTestCase):
 
 	def test_precedence_is_manual_then_field_then_doctype_then_mime(self):
 		rules = [
-			_rule("MIME Type", "archive-delete", mime_type="application/pdf", priority=1),
-			_rule("DocType", "business-online", reference_doctype="Sales Invoice", priority=1),
+			_rule("MIME Type", "archive-keep", mime_type="application/pdf", priority=1),
+			_rule("DocType", "unclassified", reference_doctype="Sales Invoice", priority=1),
 			_rule(
 				"DocType and Field",
 				"permanent-hot",
@@ -606,7 +606,7 @@ class TestClassification(UnitTestCase):
 			),
 		]
 		self.assertEqual(classify_file(self.file, rules).policy, "permanent-hot")
-		self.file.retention_override = "archive-delete"
+		self.file.retention_override = "archive-keep"
 		self.assertEqual(classify_file(self.file, rules).source, "Manual File Override")
 
 	def test_unmatched_file_uses_configured_default(self):
@@ -615,9 +615,9 @@ class TestClassification(UnitTestCase):
 
 	def test_shared_object_uses_hottest_classification(self):
 		classifications = [
-			Classification("archive-delete", "archive", "DocType"),
+			Classification("archive-keep", "archive", "DocType"),
 			Classification("permanent-hot", "legal", "Manual File Override"),
-			Classification("business-online", "document", "MIME Type"),
+			Classification("unclassified", "document", "MIME Type"),
 		]
 		self.assertEqual(choose_hottest(classifications).policy, "permanent-hot")
 
@@ -700,7 +700,7 @@ class TestSetupDefaults(UnitTestCase):
 
 	def test_recommended_archive_defaults(self):
 		from erpnext_s3_integration.setup import RECOMMENDED_ATTACHMENT_LIFECYCLE
-		self.assertEqual(RECOMMENDED_ATTACHMENT_LIFECYCLE, (30, 90, 0, 365))
+		self.assertEqual(RECOMMENDED_ATTACHMENT_LIFECYCLE, (30, 90, 0))
 
 
 class TestSetupAssistantLifecycle(UnitTestCase):
@@ -730,7 +730,6 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 			attachment_lifecycle_ia_days=20,
 			attachment_lifecycle_archive_days=60,
 			attachment_lifecycle_cold_archive_days=365,
-			attachment_lifecycle_delete_days=0,
 		)
 		feature = _attachment_archive(settings)
 		self.assertIn("30d IA → 90d Archive", feature["summary"])
@@ -759,7 +758,6 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 			last_bucket_verified_at="2026-11-01 10:00:00",
 			last_bucket_verification_details=json.dumps(
 				[
-					{"code": "LIFECYCLE", "status": "Passed", "actual": "30d IA → 90d Archive → 730d Delete"},
 					{"code": "LIFECYCLE_KEEP", "status": "Passed", "actual": "30d IA → 90d Archive → Never delete"},
 				]
 			),
@@ -769,7 +767,7 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 		settings = frappe._dict(attachment_storage_profile="Attachments")
 		snapshot = _attachment_lifecycle_verification(settings)
 		self.assertEqual(snapshot["profile"], "Attachments")
-		self.assertEqual(snapshot["checks"][0]["actual"], "30d IA → 90d Archive → 730d Delete")
+		self.assertEqual(snapshot["checks"][0]["actual"], "30d IA → 90d Archive → Never delete")
 		self.assertEqual(snapshot["checked_at"], "2026-11-01 10:00:00")
 		from erpnext_s3_integration.object_storage.setup_assistant import _attachment_archive
 
@@ -779,11 +777,10 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 			"attachment_lifecycle_ia_days": 30,
 			"attachment_lifecycle_archive_days": 90,
 			"attachment_lifecycle_cold_archive_days": 0,
-			"attachment_lifecycle_delete_days": 365,
 		})
 		feature = _attachment_archive(settings)
 		self.assertEqual(feature["status"], "Available")
-		self.assertIn("730d Delete", feature["summary"])
+		self.assertIn("Never delete", feature["summary"])
 		self.assertNotIn("365d Delete", feature["summary"])
 
 
@@ -824,7 +821,6 @@ class TestBucketSetup(UnitTestCase):
 			attachment_lifecycle_ia_days=30,
 			attachment_lifecycle_archive_days=90,
 			attachment_lifecycle_cold_archive_days=0,
-			attachment_lifecycle_delete_days=0,
 		)
 		result = inspect_bucket_configuration(profile, settings)
 		self.assertEqual(result["status"], "Failed")
@@ -835,12 +831,11 @@ class TestBucketSetup(UnitTestCase):
 				"PRIVATE_BUCKET": "Passed",
 				"BLOCK_PUBLIC_ACCESS": "Passed",
 				"REDUNDANCY": "Failed",
-				"LIFECYCLE": "Warning",
 				"LIFECYCLE_KEEP": "Warning",
 			},
 		)
 
-	def test_recommended_attachment_lifecycle_has_two_archive_rules(self):
+	def test_recommended_attachment_lifecycle_has_one_archive_rule(self):
 		from erpnext_s3_integration.object_storage.bucket_setup import build_bucket_setup_plan
 
 		profile = frappe._dict(region="ap-southeast-5", bucket="attachments", prefix="")
@@ -848,11 +843,10 @@ class TestBucketSetup(UnitTestCase):
 			attachment_lifecycle_ia_days=30,
 			attachment_lifecycle_archive_days=90,
 			attachment_lifecycle_cold_archive_days=0,
-			attachment_lifecycle_delete_days=0,
 		)
 		plan = build_bucket_setup_plan(profile, settings)
 		self.assertEqual(plan["prefix"], "attachments/")
-		self.assertEqual((plan["tag_key"], plan["tag_value"]), ("retention", "archive-delete"))
+		self.assertEqual((plan["tag_key"], plan["tag_value"]), ("retention", "archive-keep"))
 		self.assertEqual(
 			plan["transitions"],
 			[
@@ -860,8 +854,9 @@ class TestBucketSetup(UnitTestCase):
 				{"days": 90, "storage_class": "Archive"},
 			],
 		)
-		self.assertEqual(plan["summary"], "30d IA → 90d Archive → 365d Delete; archive-keep: Never delete")
-		self.assertEqual(plan["expiration_days"], 365)
+		self.assertEqual(plan["summary"], "30d IA → 90d Archive → Never delete")
+		self.assertIsNone(plan["expiration_days"])
+		self.assertEqual(len(plan["rules"]), 1)
 
 	def test_attachment_lifecycle_plan_uses_fixed_transitions(self):
 		from erpnext_s3_integration.object_storage.bucket_setup import build_bucket_setup_plan
@@ -871,10 +866,9 @@ class TestBucketSetup(UnitTestCase):
 			attachment_lifecycle_ia_days=30,
 			attachment_lifecycle_archive_days=180,
 			attachment_lifecycle_cold_archive_days=0,
-			attachment_lifecycle_delete_days=0,
 		)
 		plan = build_bucket_setup_plan(profile, settings)
-		self.assertEqual(plan["summary"], "30d IA → 90d Archive → 365d Delete; archive-keep: Never delete")
+		self.assertEqual(plan["summary"], "30d IA → 90d Archive → Never delete")
 		self.assertEqual(
 			plan["transitions"],
 			[
@@ -888,10 +882,10 @@ class TestBucketSetup(UnitTestCase):
 
 		rules = [
 			frappe._dict(
-				id="wrong-delete",
+				id="expired-keep",
 				status="Enabled",
 				prefix="attachments/",
-				tags=[frappe._dict(key="retention", value="archive-delete")],
+				tags=[frappe._dict(key="retention", value="archive-keep")],
 				transitions=[
 					frappe._dict(days=20, storage_class="IA"),
 					frappe._dict(days=60, storage_class="Archive"),
@@ -923,8 +917,8 @@ class TestBucketSetup(UnitTestCase):
 		checks = _lifecycle_checks(backend, profile, settings)
 		statuses = {item["code"]: item["status"] for item in checks}
 
-		self.assertEqual(statuses["LIFECYCLE"], "Warning")
 		self.assertEqual(statuses["LIFECYCLE_KEEP"], "Warning")
+		self.assertEqual(statuses["LIFECYCLE_SCOPE"], "Warning")
 
 	def test_bucket_security_fingerprint_does_not_expire_when_lifecycle_days_change(self):
 		from erpnext_s3_integration.object_storage.bucket_setup import bucket_verification_fingerprint
@@ -944,6 +938,27 @@ class TestBucketSetup(UnitTestCase):
 			bucket_verification_fingerprint(profile, before),
 			bucket_verification_fingerprint(profile, after),
 		)
+
+	def test_only_one_safe_archive_rule_is_ready(self):
+		from erpnext_s3_integration.object_storage.bucket_setup import (
+			_is_dangerous_rule,
+			attachment_lifecycle_ready,
+		)
+
+		passed = {"code": "LIFECYCLE_KEEP", "status": "Passed"}
+		self.assertTrue(attachment_lifecycle_ready([passed]))
+		self.assertFalse(attachment_lifecycle_ready([]))
+		for code in ("LIFECYCLE_SCOPE", "LIFECYCLE_READ_FAILED"):
+			self.assertFalse(attachment_lifecycle_ready([passed, {"code": code, "status": "Warning"}]))
+		rule = frappe._dict(
+			status="Enabled", prefix="attachments/", tags=[], transitions=[],
+			expiration=frappe._dict(days=365),
+		)
+		self.assertTrue(_is_dangerous_rule(rule, "attachments/"))
+		rule.tags = [frappe._dict(key="retention", value="permanent-hot")]
+		self.assertTrue(_is_dangerous_rule(rule, "attachments/"))
+		rule.prefix = "backups/"
+		self.assertFalse(_is_dangerous_rule(rule, "attachments/"))
 
 	def test_lifecycle_match_accepts_sdk_storage_class_enums(self):
 		import alibabacloud_oss_v2 as oss
@@ -1553,28 +1568,28 @@ class TestBackupRetention(UnitTestCase):
 class TestProtectedArchivePolicies(UnitTestCase):
 	def test_shared_object_protection(self):
 		self.assertEqual(choose_hottest([
-			Classification("archive-delete", "order", "DocType"),
-			Classification("archive-keep", "issue", "Hook"),
-		]).policy, "archive-keep")
+			Classification("archive-keep", "order", "DocType"),
+			Classification("permanent-hot", "issue", "Hook"),
+		]).policy, "permanent-hot")
 		self.assertEqual(choose_hottest([
-			Classification("archive-delete", "order", "DocType"),
+			Classification("archive-keep", "order", "DocType"),
 			Classification("unclassified", "unknown", "Default"),
 		]).policy, "unclassified")
 
-	def test_delete_expiry_is_configured_by_oss(self):
+	def test_archive_rule_rejects_expiration(self):
 		from erpnext_s3_integration.object_storage.bucket_setup import _rule_matches
 		rule = frappe._dict(
 			status="Enabled", prefix="attachments/",
-			tags=[frappe._dict(key="retention", value="archive-delete")],
+			tags=[frappe._dict(key="retention", value="archive-keep")],
 			transitions=[
 				frappe._dict(days=30, storage_class="IA"),
 				frappe._dict(days=90, storage_class="Archive"),
 			],
 			expiration=frappe._dict(days=730),
 		)
-		self.assertTrue(_rule_matches(rule, {"prefix": "attachments/", "tag_value": "archive-delete"}))
+		self.assertFalse(_rule_matches(rule, {"prefix": "attachments/", "tag_value": "archive-keep"}))
 		rule.expiration = None
-		self.assertFalse(_rule_matches(rule, {"prefix": "attachments/", "tag_value": "archive-delete"}))
+		self.assertTrue(_rule_matches(rule, {"prefix": "attachments/", "tag_value": "archive-keep"}))
 
 	def test_business_resolver_is_optional_and_never_imports_business_app(self):
 		from erpnext_s3_integration.object_storage.classification import classify_file
@@ -1584,24 +1599,10 @@ class TestProtectedArchivePolicies(UnitTestCase):
 		)
 		with (
 			patch("erpnext_s3_integration.object_storage.classification.frappe.get_hooks", return_value=["business.order_policy"]),
-			patch("erpnext_s3_integration.object_storage.classification.frappe.get_attr", return_value=lambda ref: "archive-keep"),
+			patch("erpnext_s3_integration.object_storage.classification.frappe.get_attr", return_value=lambda ref: "permanent-hot"),
 		):
 			self.assertEqual(
-				classify_file(file_doc, [_rule("DocType", "archive-delete", reference_doctype="Sales Order")]).policy,
-				"archive-keep",
+				classify_file(file_doc, [_rule("DocType", "archive-keep", reference_doctype="Sales Order")]).policy,
+				"permanent-hot",
 			)
 
-	def test_refresh_document_retention_failure_tolerance(self):
-		from erpnext_s3_integration.object_storage.classification import refresh_document_retention
-		with (
-			patch("erpnext_s3_integration.object_storage.classification.frappe.db.get_single_value", return_value=1),
-			patch("erpnext_s3_integration.object_storage.classification.frappe.get_all", return_value=[
-				frappe._dict(name="FILE-1", object_storage_profile="p", object_storage_key="key"),
-			]),
-			patch("erpnext_s3_integration.object_storage.classification.tag_file_object") as tag,
-			patch("erpnext_s3_integration.object_storage.classification.frappe.db.get_value", return_value="Passed"),
-		):
-			self.assertEqual(refresh_document_retention("Sales Order", "SO-1", True)["failed"], 0)
-			self.assertTrue(tag.call_args.kwargs["raise_on_error"])
-			refresh_document_retention("Sales Order", "SO-1", False)
-			self.assertFalse(tag.call_args.kwargs["raise_on_error"])

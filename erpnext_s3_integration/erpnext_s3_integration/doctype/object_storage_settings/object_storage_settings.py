@@ -65,16 +65,11 @@ class ObjectStorageSettings(Document):
 			cint(self.attachment_lifecycle_archive_days),
 			cint(self.attachment_lifecycle_cold_archive_days),
 		]
-		delete_days = cint(self.attachment_lifecycle_delete_days)
-		if any(day < 0 for day in days) or delete_days < 0:
+		if any(day < 0 for day in days):
 			frappe.throw(_("Attachment lifecycle days cannot be negative. Use 0 to disable a stage."))
 		enabled_days = [day for day in days if day]
 		if enabled_days != sorted(enabled_days) or len(set(enabled_days)) != len(enabled_days):
 			frappe.throw(_("Enabled attachment lifecycle stages must be strictly increasing."))
-		if delete_days and enabled_days and delete_days <= enabled_days[-1]:
-			frappe.throw(
-				_("Attachment delete days must be 0 (never delete) or later than the last enabled transition.")
-			)
 
 	def _invalidate_attachment_lifecycle_review(self):
 		if self.is_new():
@@ -85,7 +80,6 @@ class ObjectStorageSettings(Document):
 				"attachment_lifecycle_ia_days",
 				"attachment_lifecycle_archive_days",
 				"attachment_lifecycle_cold_archive_days",
-				"attachment_lifecycle_delete_days",
 			)
 		):
 			self.attachment_lifecycle_reviewed = 0
@@ -258,7 +252,10 @@ def verify_and_enable_profile(purpose: str, profile_name: str | None = None) -> 
 	settings.set(enabled_field, 0)
 	settings.save()
 
-	from erpnext_s3_integration.object_storage.bucket_setup import inspect_bucket_configuration
+	from erpnext_s3_integration.object_storage.bucket_setup import (
+		attachment_lifecycle_ready,
+		inspect_bucket_configuration,
+	)
 
 	bucket_result = inspect_bucket_configuration(profile, settings, persist=True)
 	bucket_blockers = [
@@ -280,11 +277,11 @@ def verify_and_enable_profile(purpose: str, profile_name: str | None = None) -> 
 			"bucket_verification": bucket_result,
 		}
 	if purpose == "Attachments":
-		lifecycle_passed = all(
-			any(item["code"] == code and item["status"] == "Passed" for item in bucket_result["checks"])
-			for code in ("LIFECYCLE", "LIFECYCLE_KEEP")
-		) and not any(item["code"] in {"LIFECYCLE_SCOPE", "LIFECYCLE_TRANSITIONS"} for item in bucket_result["checks"])
-		settings.db_set("attachment_lifecycle_reviewed", int(lifecycle_passed), update_modified=False)
+		settings.db_set(
+			"attachment_lifecycle_reviewed",
+			int(attachment_lifecycle_ready(bucket_result["checks"])),
+			update_modified=False,
+		)
 
 	from erpnext_s3_integration.object_storage.healthcheck import run_full_test
 
@@ -321,7 +318,6 @@ def apply_recommended_storage_plan() -> dict:
 	settings.attachment_lifecycle_ia_days = 30
 	settings.attachment_lifecycle_archive_days = 90
 	settings.attachment_lifecycle_cold_archive_days = 0
-	settings.attachment_lifecycle_delete_days = 365
 	settings.backup_cron = "0 2 * * *"
 	settings.backup_retention_days = 30
 	settings.lifecycle_reviewed = 0
@@ -330,7 +326,7 @@ def apply_recommended_storage_plan() -> dict:
 	settings.attachment_lifecycle_reviewed = 0
 	settings.save()
 	return {
-		"attachment_lifecycle": {"ia_days": 30, "archive_days": 90, "cold_days": 0, "delete_days": 365},
+		"attachment_lifecycle": {"ia_days": 30, "archive_days": 90, "cold_days": 0},
 		"backup_cron": settings.backup_cron,
 		"backup_restore_points": settings.backup_retention_days,
 	}

@@ -1,7 +1,7 @@
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-RECOMMENDED_ATTACHMENT_LIFECYCLE = (30, 90, 0, 365)
+RECOMMENDED_ATTACHMENT_LIFECYCLE = (30, 90, 0)
 
 
 def after_migrate() -> None:
@@ -116,7 +116,7 @@ def _custom_fields() -> dict:
 			{
 				"fieldname": "retention_override",
 				"fieldtype": "Select",
-				"options": "\npermanent-hot\nbusiness-online\narchive-keep\narchive-delete\nunclassified",
+				"options": "\npermanent-hot\narchive-keep\nunclassified",
 				"insert_after": "object_storage_key",
 				"label": "Retention Override",
 				"permlevel": 1,

@@ -25,15 +25,16 @@
 ## Classification and lifecycle
 
 - Precedence: manual File override, DocType + field, DocType, MIME/extension, default.
-- Policies: `permanent-hot`, `business-online`, `archive-keep`, `archive-delete`, and `unclassified`.
+- Policies, highest to lowest shared-object protection: `permanent-hot`, `unclassified`, `archive-keep`.
+- Category is independent of retention; explicit online files remain Standard, unknown files remain safely online.
 - Tags: retention, category, application, environment, and site.
 - No automatic provider lifecycle, ACL, versioning, or bucket-policy mutation.
 
 ## Attachment long-term cold storage
 
-- Safe unmatched default is `unclassified`; only deterministic rules or an authorized override assign `archive-delete`.
-- Read-only Attachment Bucket lifecycle checks for both `retention=archive-delete` and `retention=archive-keep`.
-- Default 30-day IA and 90-day Archive transitions, Cold Archive off. Only archive-delete expires (365-day recommendation, editable in OSS).
+- Safe unmatched default is `unclassified`; only explicit rules or an authorized override assign `archive-keep`.
+- Read-only Attachment Bucket lifecycle check for `retention=archive-keep`; reject overlapping unsafe rules.
+- Default 30-day IA and 90-day Archive transitions, Cold Archive off; no attachment expiration. Backup retention is independent.
 - Attachment and backup lifecycle confirmations are independent and cannot be applied to the wrong bucket by the app.
 - Preview, background Recalculate, Unclassified list, and non-destructive Reset to Default Rules actions.
 

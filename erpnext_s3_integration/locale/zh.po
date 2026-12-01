@@ -22,12 +22,6 @@ msgstr ""
 msgid "0 disables Cold Archive."
 msgstr ""
 
-#. Description of the 'Delete Attachments After (Days)' (Int) field in DocType
-#. 'Object Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "0 means attachments are never deleted automatically."
-msgstr ""
-
 #. Content of the 'Restore Help' (HTML) field in DocType 'Object Storage
 #. Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
@@ -282,10 +276,6 @@ msgstr "附件存储配置档"
 msgid "Attachment archive rule"
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:76
-msgid "Attachment delete days must be 0 (never delete) or later than the last enabled transition."
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:70
 msgid "Attachment lifecycle days cannot be negative. Use 0 to disable a stage."
 msgstr ""
@@ -299,8 +289,8 @@ msgid "Attachment upload and download are enabled. Next: review the configured l
 msgstr "附件上传和下载已启用；下一步：在附件生命周期设置中复核已配置的规则。"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:80
-msgid "Attachment upload, download, and database backup can continue. Archive rules still need attention."
-msgstr "附件上传、下载和数据库备份可继续运行；归档规则仍需处理。"
+msgid "Attachment upload, download, and database backup can continue. The archive rule still needs attention."
+msgstr "附件上传、下载和数据库备份可以继续，归档规则仍需检查。"
 
 #. Option for the 'Purpose' (Select) field in DocType 'Object Storage Profile'
 #. Label of the attachments_tab (Tab Break) field in DocType 'Object Storage
@@ -325,10 +315,6 @@ msgstr "尝试次数"
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.json
 msgid "Auto"
 msgstr ""
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:258
-msgid "Automatic deletion"
-msgstr "自动删除"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:94
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:190
@@ -577,8 +563,8 @@ msgid "Check the production bucket security settings."
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:387
-msgid "Checking bucket security and archive rules..."
-msgstr ""
+msgid "Checking bucket security and the archive rule..."
+msgstr "正在检查 Bucket 安全及归档规则…"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:339
 msgid "Checking connection, bucket security, and object operations..."
@@ -821,12 +807,6 @@ msgstr ""
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
 msgid "Delete After (Days)"
 msgstr "多少天后删除"
-
-#. Label of the attachment_lifecycle_delete_days (Int) field in DocType 'Object
-#. Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Delete Attachments After (Days)"
-msgstr "附件多少天后删除"
 
 #. Label of the delete_local_backup_after_upload (Check) field in DocType
 #. 'Object Storage Settings'
@@ -1152,13 +1132,9 @@ msgstr "公网测试配置"
 msgid "Invalid restore transition from {0} to {1}."
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:213
-msgid "Item and BOM technical documents"
-msgstr "Item 和 BOM 技术资料"
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:212
-msgid "Item main images, logos, and avatars"
-msgstr "Item 主图、Logo 和头像"
+msgid "Images, logos, avatars, and online business documents"
+msgstr "图片、Logo、头像及在线业务文档"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.js:74
 msgid "Jakarta ECS production configuration"
@@ -1185,10 +1161,6 @@ msgstr "保持 Standard"
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:60
 msgid "Keep at least one successful daily OSS restore point."
 msgstr "至少保留一个成功的每日 OSS 恢复点。"
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:213
-msgid "Keep online"
-msgstr "保持在线"
 
 #. Label of the last_backup_sync (Datetime) field in DocType 'Object Storage
 #. Settings'
@@ -1805,8 +1777,8 @@ msgstr "已应用推荐的附件生命周期和 30 个备份恢复点。"
 #. Description of the 'Move Attachments to Archive After (Days)' (Int) field in
 #. DocType 'Object Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Recommended for business documents that are rarely opened after three months. 0 disables Archive."
-msgstr "适用于三个月后极少调阅的业务单据；0 表示禁用 Archive。"
+msgid "Recommended for business documents that are rarely opened after three months. Archive is retained without automatic expiration."
+msgstr "建议用于三个月后很少打开的业务文档。归档后保留，不自动过期。"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:310
 msgid "Recovery point objective"
@@ -2515,15 +2487,6 @@ msgstr ""
 #. Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "business-online"
-msgstr ""
-
-#. Option for the 'Retention Policy' (Select) field in DocType 'Object Storage
-#. Retention Rule'
-#. Option for the 'Default Retention Policy' (Select) field in DocType 'Object
-#. Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
 msgid "permanent-hot"
 msgstr ""
 
@@ -2668,3 +2631,10 @@ msgstr "普通交易单据附件"
 
 msgid "Protected attachments"
 msgstr "受保护的附件"
+
+
+msgid "The archive rule passed the last OSS lifecycle check: {0}."
+msgstr "归档规则已通过上次 OSS 生命周期检查：{0}。"
+
+msgid "Attachment storage is enabled. Configure the OSS lifecycle rule: {0}."
+msgstr "附件存储已启用。请配置 OSS 生命周期规则：{0}。"

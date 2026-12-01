@@ -22,12 +22,6 @@ msgstr ""
 msgid "0 disables Cold Archive."
 msgstr ""
 
-#. Description of the 'Delete Attachments After (Days)' (Int) field in DocType
-#. 'Object Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "0 means attachments are never deleted automatically."
-msgstr ""
-
 #. Content of the 'Restore Help' (HTML) field in DocType 'Object Storage
 #. Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
@@ -282,10 +276,6 @@ msgstr ""
 msgid "Attachment archive rule"
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:76
-msgid "Attachment delete days must be 0 (never delete) or later than the last enabled transition."
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:70
 msgid "Attachment lifecycle days cannot be negative. Use 0 to disable a stage."
 msgstr ""
@@ -299,7 +289,7 @@ msgid "Attachment upload and download are enabled. Next: review the configured l
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:80
-msgid "Attachment upload, download, and database backup can continue. Archive rules still need attention."
+msgid "Attachment upload, download, and database backup can continue. The archive rule still needs attention."
 msgstr ""
 
 #. Option for the 'Purpose' (Select) field in DocType 'Object Storage Profile'
@@ -324,10 +314,6 @@ msgstr ""
 #. Profile'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.json
 msgid "Auto"
-msgstr ""
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:258
-msgid "Automatic deletion"
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:94
@@ -577,7 +563,7 @@ msgid "Check the production bucket security settings."
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:387
-msgid "Checking bucket security and archive rules..."
+msgid "Checking bucket security and the archive rule..."
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:339
@@ -820,12 +806,6 @@ msgstr ""
 #. Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
 msgid "Delete After (Days)"
-msgstr ""
-
-#. Label of the attachment_lifecycle_delete_days (Int) field in DocType 'Object
-#. Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Delete Attachments After (Days)"
 msgstr ""
 
 #. Label of the delete_local_backup_after_upload (Check) field in DocType
@@ -1152,12 +1132,8 @@ msgstr ""
 msgid "Invalid restore transition from {0} to {1}."
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:213
-msgid "Item and BOM technical documents"
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:212
-msgid "Item main images, logos, and avatars"
+msgid "Images, logos, avatars, and online business documents"
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.js:74
@@ -1184,10 +1160,6 @@ msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:60
 msgid "Keep at least one successful daily OSS restore point."
-msgstr ""
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:213
-msgid "Keep online"
 msgstr ""
 
 #. Label of the last_backup_sync (Datetime) field in DocType 'Object Storage
@@ -1806,7 +1778,7 @@ msgstr ""
 #. Description of the 'Move Attachments to Archive After (Days)' (Int) field in
 #. DocType 'Object Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Recommended for business documents that are rarely opened after three months. 0 disables Archive."
+msgid "Recommended for business documents that are rarely opened after three months. Archive is retained without automatic expiration."
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:310
@@ -2516,15 +2488,6 @@ msgstr ""
 #. Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "business-online"
-msgstr ""
-
-#. Option for the 'Retention Policy' (Select) field in DocType 'Object Storage
-#. Retention Rule'
-#. Option for the 'Default Retention Policy' (Select) field in DocType 'Object
-#. Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
 msgid "permanent-hot"
 msgstr ""
 
@@ -2561,6 +2524,8 @@ msgstr ""
 msgid "Ordinary transaction attachments"
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js
-msgid "Protected attachments"
+msgid "The archive rule passed the last OSS lifecycle check: {0}."
+msgstr ""
+
+msgid "Attachment storage is enabled. Configure the OSS lifecycle rule: {0}."
 msgstr ""

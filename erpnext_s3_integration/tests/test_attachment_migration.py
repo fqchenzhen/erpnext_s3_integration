@@ -54,8 +54,15 @@ class TestAttachmentMigration(UnitTestCase):
 
 	def test_crm_rules_keep_active_attachments_online(self):
 		policies = {rule.doctype: rule.policy for rule in DEFAULT_RULES}
-		self.assertEqual(policies["CRM Lead"], "business-online")
-		self.assertEqual(policies["CRM Deal"], "business-online")
+		self.assertEqual(policies["CRM Lead"], "permanent-hot")
+		self.assertEqual(policies["CRM Deal"], "permanent-hot")
+		for doctype in ("CRM Organization", "CRM Task", "FCRM Note", "Item", "BOM"):
+			self.assertEqual(policies[doctype], "permanent-hot")
+		for doctype in (
+			"Sales Order", "Sales Invoice", "Purchase Order", "Purchase Invoice", "Delivery Note",
+			"Purchase Receipt", "Payment Entry", "Journal Entry", "Stock Entry", "Quality Inspection", "Expense Claim",
+		):
+			self.assertEqual(policies[doctype], "archive-keep")
 		self.assertNotIn("Communication", policies)
 		self.assertNotIn("Comment", policies)
 

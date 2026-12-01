@@ -45,7 +45,7 @@ class TestRetentionOverrideAudit(UnitTestCase):
 		get_single.assert_not_called()
 
 	def test_unchanged_override_does_not_require_storage_manager(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=False, changed=False)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=False, changed=False)
 		with (
 			patch.object(classification.frappe, "get_roles") as get_roles,
 			patch.object(classification.frappe, "get_single") as get_single,
@@ -56,19 +56,19 @@ class TestRetentionOverrideAudit(UnitTestCase):
 		get_single.assert_not_called()
 
 	def test_explicit_override_still_requires_privileged_role(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=True, changed=True)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=True, changed=True)
 		with patch.object(classification.frappe, "get_roles", return_value=["Sales User"]):
 			with self.assertRaises(frappe.PermissionError):
 				classification.set_retention_override_audit(file_doc)
 
 	def test_changing_existing_override_still_requires_privileged_role(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=False, changed=True)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=False, changed=True)
 		with patch.object(classification.frappe, "get_roles", return_value=["Sales User"]):
 			with self.assertRaises(frappe.PermissionError):
 				classification.set_retention_override_audit(file_doc)
 
 	def test_other_manager_cannot_set_explicit_override(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=True, changed=True)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=True, changed=True)
 		with patch.object(classification.frappe, "get_roles", return_value=["Stock Manager"]):
 			with self.assertRaises(frappe.PermissionError):
 				classification.set_retention_override_audit(file_doc)
@@ -77,7 +77,7 @@ class TestRetentionOverrideAudit(UnitTestCase):
 		self.assertIsNone(file_doc.retention_override_at)
 
 	def test_system_manager_can_set_explicit_override(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=True, changed=True)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=True, changed=True)
 		settings = frappe._dict(allow_manual_retention_override=1)
 		with (
 			patch.object(classification.frappe, "get_roles", return_value=["System Manager"]),
@@ -89,7 +89,7 @@ class TestRetentionOverrideAudit(UnitTestCase):
 		self.assertIsNotNone(file_doc.retention_override_at)
 
 	def test_administrator_can_set_explicit_override(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=True, changed=True)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=True, changed=True)
 		settings = frappe._dict(allow_manual_retention_override=1)
 		with (
 			patch.object(classification.frappe, "session", frappe._dict(user="Administrator")),
@@ -109,7 +109,7 @@ class TestRetentionOverrideAudit(UnitTestCase):
 			classification._require_storage_manager()
 
 	def test_manual_override_setting_is_still_enforced(self):
-		file_doc = _FileStub(retention_override="business-online", is_new=True, changed=True)
+		file_doc = _FileStub(retention_override="permanent-hot", is_new=True, changed=True)
 		settings = frappe._dict(allow_manual_retention_override=0)
 		with (
 			patch.object(classification.frappe, "get_roles", return_value=["System Manager"]),
