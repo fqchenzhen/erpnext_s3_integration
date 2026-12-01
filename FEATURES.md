@@ -19,7 +19,7 @@
 - HTTP single-range support and `206` responses.
 - Original Unicode `File.file_name` retained; object key uses only content hash and visibility.
 - Shared object uses the hottest effective retention policy.
-- Delete only after the last reference and database commit, with background retry.
+- A per-object lock serializes uploads and new references with the last-reference check; delete after commit with background retry.
 - Versioned-bucket deletes create normal delete markers; no permanent version purge.
 
 ## Classification and lifecycle
@@ -34,7 +34,7 @@
 
 - Safe unmatched default is `unclassified`; only explicit rules or an authorized override assign an archive policy.
 - Read-only Attachment Bucket lifecycle checks for `retention=archive-delete` and `retention=archive-keep`; reject overlapping unsafe rules.
-- Default 30-day IA and 90-day Archive transitions, Cold Archive off; only `archive-delete` expires (365 days recommended; actual expiry configured in OSS). Backup retention is independent.
+- Default 30-day IA and 90-day Archive transitions, Cold Archive off; only `archive-delete` expires (365 days recommended; actual expiry configured in OSS). Confirm business retention obligations before production. Backup retention is independent.
 - Attachment and backup lifecycle confirmations are independent and cannot be applied to the wrong bucket by the app.
 - Preview, background Recalculate, Unclassified list, and non-destructive Reset to Default Rules actions.
 

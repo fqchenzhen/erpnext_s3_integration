@@ -45,12 +45,13 @@ def enqueue_file_classification(file_doc, method=None) -> None:
 def enqueue_shared_object_reclassification(file_doc, method=None) -> None:
 	if not file_doc.get("object_storage_key"):
 		return
+	object_identity = f"{file_doc.object_storage_profile}\0{file_doc.object_storage_key}"
 	frappe.enqueue(
 		"erpnext_s3_integration.object_storage.classification.tag_shared_object",
 		queue="short",
 		enqueue_after_commit=True,
 		deduplicate=True,
-		job_id=f"object-retag-{frappe.generate_hash(file_doc.object_storage_key, 16)}",
+		job_id=f"object-retag-{frappe.generate_hash(object_identity, 16)}",
 		profile_name=file_doc.object_storage_profile,
 		object_key=file_doc.object_storage_key,
 	)
@@ -172,9 +173,7 @@ def classify_file(file_doc, rules, default_policy: str = "unclassified") -> Clas
 		if policy:
 			if policy not in RETENTION_RANK:
 				frappe.throw(f"Invalid storage retention policy from {method}: {policy}")
-			base = choose_hottest(
-				[base, Classification(policy, "business-exception", "Business Retention Hook")]
-			)
+			base = choose_hottest([base, Classification(policy, base.category, "Business Retention Hook")])
 	return base
 
 

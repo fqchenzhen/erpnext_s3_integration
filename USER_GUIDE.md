@@ -143,9 +143,12 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
    - `archive-keep`：Expiration 必须关闭
 8. 保存后回到 ERPNext 点击 **重新检查**。系统只读验证规则，Lifecycle 缺失或错误不会阻塞普通附件上传下载，只影响“附件归档”状态。
 
+正式上线前，业务负责人必须确认实际保存期限符合财务、税务、合同和质量追溯要求。365 天只是建议值，不保证满足法定或合同期限。
+
 只有明确命中归档规则或授权人工覆盖的附件才写入归档策略；普通交易附件使用 `archive-delete`，业务保护例外使用 `archive-keep`。`permanent-hot` 和 `unclassified` 均保持 Standard，无需单独配置 Lifecycle。共享对象采用最高保护等级。禁止其他覆盖附件 prefix 的自动过期规则。
 
 OSS 生命周期按对象的最后修改时间计算天数，不是按 ERPNext File 的创建时间计算。重新上传生成新对象时，生命周期会从新对象的最后修改时间重新计算。
+OSS 按生命周期处理计划执行规则；配置的天数表示最低对象年龄，不代表精确的删除时间点。
 
 修改标签不会把已经归档的对象直接恢复到 Standard，需要走现有 Archive Restore 流程。开发阶段不提供旧策略别名或历史迁移；启用归档前检查 OSS 控制台，确保只有两条精确 Tag + Prefix 规则生效。应用只写对象标签并给出引导，不会修改 OSS Lifecycle。若附件没有转冷，先检查 File 的 `object_tag_status=Passed`、OSS 对象标签和规则是否位于正确的 Attachment Bucket。
 
@@ -166,6 +169,7 @@ Backups 页签有三个互相独立的内容选项：
 - 任一上传失败时不执行 OSS 历史清理。OSS 清理失败只记录错误，不影响新恢复点和本地备份。
 
 30 个每日恢复点默认保持 Standard，不需要 Backup Lifecycle。超出应用保留范围的对象通过存储后端删除，阿里云 OSS 最终调用 `DeleteObject`。应用不会创建或修改 OSS Versioning、Lifecycle 或 Bucket 策略；若 Bucket 已开启版本控制，OSS 自身的版本语义保持不变。
+备份对象继续使用 `retention=business-archive` 标记，供可选的 Backup Bucket 规则使用；该标记不属于四种附件 Retention Policy。
 
 Backups 页面动态显示本地备份组上限、OSS 成功日期数量、最近成功时间、大小、预计占用和健康阈值。数据库单份达到 10 GB 或生成超过 45 分钟时 Warning，达到 25 GB 或超过 90 分钟时 Critical；告警只提示重新评估备份架构，不自动减少 OSS 保留数量。
 

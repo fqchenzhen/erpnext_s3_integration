@@ -1,5 +1,8 @@
+import hashlib
 import io
 import mimetypes
+import time
+from uuid import uuid4
 
 import frappe
 from frappe import _
@@ -13,6 +16,13 @@ from erpnext_s3_integration.object_urls import (
 	object_key_candidates,
 )
 from erpnext_s3_integration.storage_policy import StorageTarget, get_storage_target
+
+OBJECT_LOCK_LEASE_SECONDS = 3600
+OBJECT_LOCK_WAIT_SECONDS = 30
+OBJECT_LOCK_POLL_SECONDS = 0.1
+_RELEASE_OBJECT_LOCK = (
+	"if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
+)
 
 
 def attachment_storage_enabled() -> bool:
@@ -49,13 +59,24 @@ def _write_file_doc(file_doc, storage_target: StorageTarget):
 
 	key = generate_object_key(file_doc.content_hash, cint(file_doc.is_private), service.profile.prefix)
 	content_type = file_doc.get("content_type") or mimetypes.guess_type(file_doc.file_name or "")[0]
-	service.put(
-		key,
-		io.BytesIO(content),
-		content_type=content_type,
-		content_length=len(content),
-		metadata={"content-hash": file_doc.content_hash},
-	)
+	object_lock = hold_object_storage_lock(profile_name, key)
+	if not getattr(file_doc, "flags", None):
+		file_doc.flags = frappe._dict()
+	file_doc.flags.object_storage_lock = object_lock
+	try:
+		service.put(
+			key,
+			io.BytesIO(content),
+			content_type=content_type,
+			content_length=len(content),
+			metadata={"content-hash": file_doc.content_hash},
+		)
+	except Exception:
+		try:
+			_delete_if_unreferenced(profile_name, key, object_lock=object_lock)
+		except Exception:
+			frappe.log_error(title="Object Storage Upload Cleanup", message=frappe.get_traceback())
+		raise
 	file_doc.object_storage_profile = profile_name
 	file_doc.object_storage_key = key
 	_allow_storage_fields(file_doc)
@@ -92,15 +113,23 @@ def _write_legacy_file(file_name, content, content_type, is_private) -> dict:
 	service = ObjectStorageService(settings.attachment_storage_profile)
 	content_hash = get_content_hash(content)
 	key = generate_object_key(content_hash, cint(is_private), service.profile.prefix)
-	service.put(
-		key,
-		io.BytesIO(content),
-		content_type=content_type or mimetypes.guess_type(file_name or "")[0],
-		content_length=len(content),
-		metadata={"content-hash": content_hash},
-	)
 	profile_name = service.profile.name
-	_register_rollback_cleanup(profile_name, key)
+	object_lock = hold_object_storage_lock(profile_name, key)
+	try:
+		service.put(
+			key,
+			io.BytesIO(content),
+			content_type=content_type or mimetypes.guess_type(file_name or "")[0],
+			content_length=len(content),
+			metadata={"content-hash": content_hash},
+		)
+	except Exception:
+		try:
+			_delete_if_unreferenced(profile_name, key, object_lock=object_lock)
+		except Exception:
+			frappe.log_error(title="Object Storage Upload Cleanup", message=frappe.get_traceback())
+		raise
+	_register_rollback_cleanup(profile_name, key, object_lock)
 	return {
 		"file_name": file_name,
 		"file_url": build_object_url(key, file_name),
@@ -112,31 +141,102 @@ def _write_legacy_file(file_name, content, content_type, is_private) -> dict:
 def copy_object_reference(file_doc, method=None):
 	if not is_object_url(file_doc.file_url):
 		return
+	lock_existing_object_reference(file_doc)
+
+
+def lock_existing_object_reference(file_doc) -> None:
+	"""Hold the object lock before a new File row can reference an existing object."""
+	if not is_object_url(file_doc.file_url):
+		return
 	_allow_storage_fields(file_doc)
-	if file_doc.object_storage_key:
-		return
-	existing = frappe.db.get_value(
-		"File",
-		{"file_url": file_doc.file_url},
-		["object_storage_profile", "object_storage_key"],
-		as_dict=True,
-	)
-	if existing:
-		file_doc.object_storage_profile = existing.object_storage_profile
-		file_doc.object_storage_key = existing.object_storage_key
-		return
-	identifier = file_doc.file_url.removeprefix("/s3/")
-	for object_key in object_key_candidates(identifier):
+	if file_doc.object_storage_key and file_doc.object_storage_profile:
+		if file_doc.flags.get("object_storage_lock"):
+			return
+		profile_name = file_doc.object_storage_profile
+		object_key = file_doc.object_storage_key
+	else:
+		profile_name = None
+		object_key = None
 		existing = frappe.db.get_value(
 			"File",
-			{"object_storage_key": object_key},
+			{"file_url": file_doc.file_url},
 			["object_storage_profile", "object_storage_key"],
 			as_dict=True,
 		)
 		if existing:
-			file_doc.object_storage_profile = existing.object_storage_profile
-			file_doc.object_storage_key = existing.object_storage_key
-			return
+			profile_name = existing.object_storage_profile
+			object_key = existing.object_storage_key
+		if not object_key:
+			identifier = file_doc.file_url.removeprefix("/s3/")
+			for candidate in object_key_candidates(identifier):
+				existing = frappe.db.get_value(
+					"File",
+					{"object_storage_key": candidate},
+					["object_storage_profile", "object_storage_key"],
+					as_dict=True,
+				)
+				if existing:
+					profile_name = existing.object_storage_profile
+					object_key = existing.object_storage_key
+					break
+	if not profile_name or not object_key:
+		return
+	file_doc.object_storage_profile = profile_name
+	file_doc.object_storage_key = object_key
+	object_lock = hold_object_storage_lock(profile_name, object_key)
+	file_doc.flags.object_storage_lock = object_lock
+	if ObjectStorageService(profile_name, require_enabled=False).backend.head(object_key) is None:
+		frappe.throw(_("The referenced object is no longer available."), frappe.ValidationError)
+
+
+def hold_object_storage_lock(profile_name: str, object_key: str) -> dict:
+	"""Keep one object locked until the File or migration transaction ends."""
+	identity = (profile_name, object_key)
+	held_locks = getattr(frappe.local, "object_storage_object_locks", None)
+	if held_locks is None:
+		held_locks = {}
+		frappe.local.object_storage_object_locks = held_locks
+	if identity in held_locks:
+		return held_locks[identity]
+
+	object_lock = _acquire_object_storage_lock(profile_name, object_key)
+	object_lock["identity"] = identity
+	held_locks[identity] = object_lock
+	frappe.db.after_commit.add(lambda: _release_object_storage_lock(object_lock))
+
+	def release_after_rollback():
+		# File.on_rollback may still need the lock to clean up a new upload.
+		frappe.db.after_rollback.add(lambda: _release_object_storage_lock(object_lock))
+
+	frappe.db.after_rollback.add(release_after_rollback)
+	return object_lock
+
+
+def _acquire_object_storage_lock(profile_name: str, object_key: str) -> dict:
+	cache = frappe.cache()
+	identity = hashlib.sha256(f"{profile_name}\0{object_key}".encode()).hexdigest()
+	lock_key = cache.make_key(f"object-storage-object:{identity}")
+	token = uuid4().hex
+	deadline = time.monotonic() + OBJECT_LOCK_WAIT_SECONDS
+	while True:
+		if cache.set(lock_key, token, nx=True, ex=OBJECT_LOCK_LEASE_SECONDS):
+			return {"key": lock_key, "token": token}
+		if time.monotonic() >= deadline:
+			frappe.throw(_("This file is being updated. Please retry shortly."), frappe.ValidationError)
+		time.sleep(OBJECT_LOCK_POLL_SECONDS)
+
+
+def _release_object_storage_lock(object_lock: dict) -> None:
+	try:
+		frappe.cache().eval(_RELEASE_OBJECT_LOCK, 1, object_lock["key"], object_lock["token"])
+	except Exception:
+		# The lease expires if Redis is unavailable after the database transaction ends.
+		frappe.log_error(title="Object Storage Lock Release", message=frappe.get_traceback())
+	finally:
+		identity = object_lock.get("identity")
+		held_locks = getattr(frappe.local, "object_storage_object_locks", {})
+		if identity and held_locks.get(identity) is object_lock:
+			held_locks.pop(identity)
 
 
 def _allow_storage_fields(file_doc) -> None:
@@ -148,8 +248,8 @@ def _allow_storage_fields(file_doc) -> None:
 	)
 
 
-def _register_rollback_cleanup(profile_name: str, key: str) -> None:
-	frappe.db.after_rollback.add(lambda: _cleanup_rolled_back_upload(profile_name, key))
+def _register_rollback_cleanup(profile_name: str, key: str, object_lock: dict) -> None:
+	frappe.db.after_rollback.add(lambda: _cleanup_rolled_back_upload(profile_name, key, object_lock))
 
 
 def delete_file_data_content(file_doc, only_thumbnail=False):
@@ -167,19 +267,21 @@ def delete_file_data_content(file_doc, only_thumbnail=False):
 	key = file_doc.object_storage_key
 	if file_doc.flags.new_file:
 		try:
-			_delete_if_unreferenced(profile_name, key)
+			_delete_if_unreferenced(profile_name, key, object_lock=file_doc.flags.get("object_storage_lock"))
 		except Exception:
 			frappe.log_error(title="Object Storage Rollback Cleanup", message=frappe.get_traceback())
 		return
 	if not frappe.db.get_single_value("Object Storage Settings", "delete_on_last_reference"):
 		return
 
+	object_identity = f"{profile_name}\0{key}"
+
 	def enqueue_delete():
 		frappe.enqueue(
 			"erpnext_s3_integration.file_hooks.delete_object_if_unreferenced",
 			queue="short",
 			deduplicate=True,
-			job_id=f"object-delete-{frappe.generate_hash(key, 16)}",
+			job_id=f"object-delete-{frappe.generate_hash(object_identity, 16)}",
 			profile_name=profile_name,
 			key=key,
 		)
@@ -203,15 +305,22 @@ def delete_object_if_unreferenced(profile_name: str, key: str, attempt: int = 0)
 			frappe.log_error(title="Object Storage Delete", message=frappe.get_traceback())
 
 
-def _delete_if_unreferenced(profile_name: str, key: str) -> None:
-	if frappe.db.exists("File", {"object_storage_profile": profile_name, "object_storage_key": key}):
-		return
-	ObjectStorageService(profile_name, require_enabled=False).backend.delete(key)
-
-
-def _cleanup_rolled_back_upload(profile_name: str, key: str) -> None:
+def _delete_if_unreferenced(profile_name: str, key: str, *, object_lock: dict | None = None) -> None:
+	owned_lock = object_lock is None
+	if owned_lock:
+		object_lock = _acquire_object_storage_lock(profile_name, key)
 	try:
-		_delete_if_unreferenced(profile_name, key)
+		if frappe.db.exists("File", {"object_storage_profile": profile_name, "object_storage_key": key}):
+			return
+		ObjectStorageService(profile_name, require_enabled=False).backend.delete(key)
+	finally:
+		if owned_lock:
+			_release_object_storage_lock(object_lock)
+
+
+def _cleanup_rolled_back_upload(profile_name: str, key: str, object_lock: dict) -> None:
+	try:
+		_delete_if_unreferenced(profile_name, key, object_lock=object_lock)
 	except Exception:
 		frappe.log_error(title="Object Storage Rollback Cleanup", message=frappe.get_traceback())
 

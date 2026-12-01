@@ -10,6 +10,7 @@ from botocore.exceptions import ClientError
 from frappe.tests import UnitTestCase
 from werkzeug.wsgi import FileWrapper
 
+from erpnext_s3_integration import file_hooks
 from erpnext_s3_integration.api import _authorized_file, get_file_status, parse_range_header
 from erpnext_s3_integration.file_hooks import (
 	_delete_if_unreferenced,
@@ -24,6 +25,38 @@ from erpnext_s3_integration.object_storage.classification import (
 )
 from erpnext_s3_integration.object_storage.errors import classify_storage_error
 from erpnext_s3_integration.object_storage.types import ObjectInfo, ObjectStream
+
+
+class _MemoryObjectCache:
+	def __init__(self):
+		self.values = {}
+
+	def make_key(self, key):
+		return key.encode()
+
+	def set(self, key, value, *, nx=False, ex=None):
+		if nx and key in self.values:
+			return False
+		self.values[key] = value
+		return True
+
+	def eval(self, script, numkeys, key, token):
+		if self.values.get(key) == token:
+			self.values.pop(key)
+			return 1
+		return 0
+
+
+class _CallbackQueue:
+	def __init__(self):
+		self.pending = []
+
+	def add(self, callback):
+		self.pending.append(callback)
+
+	def run(self):
+		while self.pending:
+			self.pending.pop(0)()
 
 
 class TestAppAccess(UnitTestCase):
@@ -472,7 +505,11 @@ class TestKeysAndRanges(UnitTestCase):
 			is_private=1,
 			content_type="application/pdf",
 		)
-		result = write_file_to_object_storage(file_doc)
+		with patch(
+			"erpnext_s3_integration.file_hooks.hold_object_storage_lock",
+			return_value={"key": b"lock", "token": "token"},
+		):
+			result = write_file_to_object_storage(file_doc)
 		self.assertEqual(file_doc.file_name, "供应商合同.pdf")
 		self.assertNotIn("供应商合同", file_doc.object_storage_key)
 		self.assertEqual(result["object_storage_profile"], "Attachments")
@@ -501,9 +538,13 @@ class TestKeysAndRanges(UnitTestCase):
 		get_single.return_value = frappe._dict(attachment_storage_profile="Attachments")
 		service = service_class.return_value
 		service.profile = frappe._dict(name="Attachments", prefix="site-a")
-		result = write_file_to_object_storage(
-			"旧接口合同.pdf", b"legacy-content", content_type="application/pdf", is_private=1
-		)
+		with patch(
+			"erpnext_s3_integration.file_hooks.hold_object_storage_lock",
+			return_value={"key": b"lock", "token": "token"},
+		):
+			result = write_file_to_object_storage(
+				"旧接口合同.pdf", b"legacy-content", content_type="application/pdf", is_private=1
+			)
 		self.assertTrue(result["file_url"].startswith("/s3/site-a/attachments/private/"))
 		self.assertTrue(result["file_url"].endswith("/旧接口合同.pdf"))
 		self.assertNotIn("旧接口合同", result["object_storage_key"])
@@ -570,18 +611,163 @@ class TestKeysAndRanges(UnitTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			_authorized_file("key")
 
-	@patch("erpnext_s3_integration.file_hooks.ObjectStorageService")
-	@patch("erpnext_s3_integration.file_hooks.frappe.db.exists", return_value=False)
-	def test_last_reference_delete_uses_provider_without_version_id(self, _exists, service_class):
-		_delete_if_unreferenced("Attachments", "key")
+	def test_object_locks_are_scoped_to_storage_profile_and_key(self):
+		cache = _MemoryObjectCache()
+		with patch("erpnext_s3_integration.file_hooks.frappe.cache", return_value=cache):
+			attachment_lock = file_hooks._acquire_object_storage_lock("Attachments", "key")
+			backup_lock = file_hooks._acquire_object_storage_lock("Backups", "key")
+			other_object_lock = file_hooks._acquire_object_storage_lock("Attachments", "other-key")
+			self.assertEqual(len({attachment_lock["key"], backup_lock["key"], other_object_lock["key"]}), 3)
+			for object_lock in (attachment_lock, backup_lock, other_object_lock):
+				file_hooks._release_object_storage_lock(object_lock)
+
+	def test_new_reference_checks_object_while_holding_its_lock(self):
+		file_doc = frappe._dict(
+			file_url="/s3/attachments/private/hash",
+			object_storage_profile="Attachments",
+			object_storage_key="attachments/private/hash",
+			flags=frappe._dict(),
+		)
+		object_lock = {"key": b"lock", "token": "token"}
+		with (
+			patch(
+				"erpnext_s3_integration.file_hooks.hold_object_storage_lock", return_value=object_lock
+			) as hold_lock,
+			patch("erpnext_s3_integration.file_hooks.ObjectStorageService") as service_class,
+		):
+			service_class.return_value.backend.head.return_value = ObjectInfo("attachments/private/hash")
+			file_hooks.lock_existing_object_reference(file_doc)
+
+		hold_lock.assert_called_once_with("Attachments", "attachments/private/hash")
+		service_class.assert_called_once_with("Attachments", require_enabled=False)
+		service_class.return_value.backend.head.assert_called_once_with("attachments/private/hash")
+		self.assertIs(file_doc.flags.object_storage_lock, object_lock)
+
+	def test_new_reference_rejects_object_missing_after_last_reference_delete(self):
+		file_doc = frappe._dict(
+			file_url="/s3/attachments/private/hash",
+			object_storage_profile="Attachments",
+			object_storage_key="attachments/private/hash",
+			flags=frappe._dict(),
+		)
+		with (
+			patch("erpnext_s3_integration.file_hooks.hold_object_storage_lock"),
+			patch("erpnext_s3_integration.file_hooks.ObjectStorageService") as service_class,
+		):
+			service_class.return_value.backend.head.return_value = None
+			with self.assertRaises(frappe.ValidationError):
+				file_hooks.lock_existing_object_reference(file_doc)
+
+	def test_object_lock_release_failure_is_logged_without_failing_commit_callback(self):
+		with (
+			patch("erpnext_s3_integration.file_hooks.frappe.cache") as cache,
+			patch("erpnext_s3_integration.file_hooks.frappe.log_error") as log_error,
+		):
+			cache.return_value.eval.side_effect = ConnectionError("Redis unavailable")
+			file_hooks._release_object_storage_lock({"key": b"lock", "token": "token"})
+
+		log_error.assert_called_once()
+
+	def test_rollback_cleanup_keeps_object_lock_until_file_cleanup(self):
+		cache = _MemoryObjectCache()
+		after_commit = _CallbackQueue()
+		after_rollback = _CallbackQueue()
+		database = frappe._dict(after_commit=after_commit, after_rollback=after_rollback)
+		cleanup_observations = []
+
+		with (
+			patch("erpnext_s3_integration.file_hooks.frappe.cache", return_value=cache),
+			patch("erpnext_s3_integration.file_hooks.frappe.db", database),
+			patch.object(frappe.local, "object_storage_object_locks", {}, create=True),
+		):
+			object_lock = file_hooks.hold_object_storage_lock("Attachments", "key")
+			after_rollback.add(lambda: cleanup_observations.append(object_lock["key"] in cache.values))
+			after_rollback.run()
+
+		self.assertEqual(cleanup_observations, [True])
+		self.assertNotIn(object_lock["key"], cache.values)
+
+	def test_delete_job_deduplication_includes_storage_profile(self):
+		after_commit = _CallbackQueue()
+		with (
+			patch("erpnext_s3_integration.file_hooks.frappe.db.get_single_value", return_value=1),
+			patch("erpnext_s3_integration.file_hooks.frappe.db.after_commit", after_commit),
+			patch("erpnext_s3_integration.file_hooks.frappe.enqueue") as enqueue,
+		):
+			for profile_name in ("Attachments", "Archive"):
+				file_doc = frappe._dict(
+					file_url="/s3/attachments/private/hash",
+					object_storage_profile=profile_name,
+					object_storage_key="attachments/private/hash",
+					flags=frappe._dict(new_file=0),
+				)
+				file_hooks.delete_file_data_content(file_doc)
+			after_commit.run()
+
+		self.assertEqual(enqueue.call_count, 2)
+		self.assertNotEqual(
+			enqueue.call_args_list[0].kwargs["job_id"],
+			enqueue.call_args_list[1].kwargs["job_id"],
+		)
+
+	def test_reclassification_job_deduplication_includes_storage_profile(self):
+		from erpnext_s3_integration.object_storage.classification import (
+			enqueue_shared_object_reclassification,
+		)
+
+		with patch("erpnext_s3_integration.object_storage.classification.frappe.enqueue") as enqueue:
+			for profile_name in ("Attachments", "Archive"):
+				enqueue_shared_object_reclassification(
+					frappe._dict(object_storage_profile=profile_name, object_storage_key="same-key")
+				)
+
+		self.assertNotEqual(
+			enqueue.call_args_list[0].kwargs["job_id"],
+			enqueue.call_args_list[1].kwargs["job_id"],
+		)
+
+	def test_last_reference_delete_uses_provider_without_version_id(self):
+		with (
+			patch("erpnext_s3_integration.file_hooks._acquire_object_storage_lock", return_value={"key": b"lock", "token": "t"}),
+			patch("erpnext_s3_integration.file_hooks._release_object_storage_lock") as release,
+			patch("erpnext_s3_integration.file_hooks.ObjectStorageService") as service_class,
+			patch("erpnext_s3_integration.file_hooks.frappe.db.exists", return_value=False),
+		):
+			_delete_if_unreferenced("Attachments", "key")
 		service_class.assert_called_once_with("Attachments", require_enabled=False)
 		service_class.return_value.backend.delete.assert_called_once_with("key")
+		release.assert_called_once()
 
-	@patch("erpnext_s3_integration.file_hooks.ObjectStorageService")
-	@patch("erpnext_s3_integration.file_hooks.frappe.db.exists", return_value=True)
-	def test_shared_reference_prevents_provider_delete(self, _exists, service_class):
-		_delete_if_unreferenced("Attachments", "key")
+	def test_shared_reference_prevents_provider_delete(self):
+		with (
+			patch("erpnext_s3_integration.file_hooks._acquire_object_storage_lock", return_value={"key": b"lock", "token": "t"}),
+			patch("erpnext_s3_integration.file_hooks._release_object_storage_lock") as release,
+			patch("erpnext_s3_integration.file_hooks.ObjectStorageService") as service_class,
+			patch("erpnext_s3_integration.file_hooks.frappe.db.exists", return_value=True),
+		):
+			_delete_if_unreferenced("Attachments", "key")
 		service_class.assert_not_called()
+		release.assert_called_once()
+
+	def test_delete_waits_for_inflight_upload_lock_before_checking_references(self):
+		cache = _MemoryObjectCache()
+		with (
+			patch("erpnext_s3_integration.file_hooks.frappe.cache", return_value=cache),
+			patch("erpnext_s3_integration.file_hooks.OBJECT_LOCK_WAIT_SECONDS", 0),
+			patch("erpnext_s3_integration.file_hooks.frappe.db.exists") as exists,
+			patch("erpnext_s3_integration.file_hooks.ObjectStorageService") as service_class,
+		):
+			upload_lock = file_hooks._acquire_object_storage_lock("Attachments", "key")
+			with self.assertRaises(frappe.ValidationError):
+				_delete_if_unreferenced("Attachments", "key")
+			exists.assert_not_called()
+			service_class.assert_not_called()
+
+			file_hooks._release_object_storage_lock(upload_lock)
+			exists.return_value = True
+			_delete_if_unreferenced("Attachments", "key")
+			exists.assert_called_once()
+			service_class.assert_not_called()
 
 
 class TestClassification(UnitTestCase):
@@ -1589,18 +1775,29 @@ class TestProtectedArchivePolicies(UnitTestCase):
 
 	def test_business_resolver_is_optional_and_never_imports_business_app(self):
 		from erpnext_s3_integration.object_storage.classification import classify_file
+
 		file_doc = frappe._dict(
-			file_name="evidence.pdf", attached_to_doctype="Sales Order",
-			attached_to_name="SO-1", attached_to_field=None, retention_override=None,
+			file_name="evidence.pdf",
+			attached_to_doctype="Sales Order",
+			attached_to_name="SO-1",
+			attached_to_field=None,
+			retention_override=None,
 		)
 		with (
-			patch("erpnext_s3_integration.object_storage.classification.frappe.get_hooks", return_value=["business.order_policy"]),
-			patch("erpnext_s3_integration.object_storage.classification.frappe.get_attr", return_value=lambda ref: "archive-keep"),
+			patch(
+				"erpnext_s3_integration.object_storage.classification.frappe.get_hooks",
+				return_value=["business.order_policy"],
+			),
+			patch(
+				"erpnext_s3_integration.object_storage.classification.frappe.get_attr",
+				return_value=lambda ref: "archive-keep",
+			),
 		):
-			self.assertEqual(
-				classify_file(file_doc, [_rule("DocType", "archive-delete", reference_doctype="Sales Order")]).policy,
-				"archive-keep",
-			)
+			base_rule = _rule("DocType", "archive-delete", reference_doctype="Sales Order")
+			base_rule.category = "transaction"
+			classification = classify_file(file_doc, [base_rule])
+		self.assertEqual(classification.policy, "archive-keep")
+		self.assertEqual(classification.category, "transaction")
 
 	def test_refresh_document_retention_failure_tolerance(self):
 		from erpnext_s3_integration.object_storage.classification import refresh_document_retention

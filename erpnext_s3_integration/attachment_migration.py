@@ -15,7 +15,11 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, get_datetime, now_datetime
 
-from erpnext_s3_integration.file_hooks import attachment_storage_enabled, generate_object_key
+from erpnext_s3_integration.file_hooks import (
+	attachment_storage_enabled,
+	generate_object_key,
+	hold_object_storage_lock,
+)
 from erpnext_s3_integration.object_storage.service import ObjectStorageService
 from erpnext_s3_integration.object_urls import build_object_url
 from erpnext_s3_integration.storage_policy import StorageTarget, get_storage_target
@@ -399,6 +403,7 @@ def _migrate_url(url, service):
 		raise FileNotFoundError(str(path))
 	digest, size = _md5(path)
 	key = generate_object_key(digest, is_private, service.profile.prefix)
+	hold_object_storage_lock(service.profile.name, key)
 	_ensure_remote_file(path, service, key, digest, size, refs[0].file_name)
 	# Recheck the source after remote verification, before changing any references.
 	if _local_path(url) != path or _md5(path) != (digest, size):

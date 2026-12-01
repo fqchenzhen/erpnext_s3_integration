@@ -95,10 +95,6 @@ msgstr ""
 msgid "Active request"
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:432
-msgid "Add tag condition: retention = business-archive"
-msgstr ""
-
 #. Label of the addressing_style (Select) field in DocType 'Object Storage
 #. Profile'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.json
@@ -496,10 +492,6 @@ msgstr ""
 #. Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
 msgid "Bulk"
-msgstr ""
-
-#: erpnext_s3_integration/object_storage/setup_assistant.py:152
-msgid "Business archives use the configured lifecycle: {0}."
 msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.js:10
@@ -1512,10 +1504,6 @@ msgstr ""
 msgid "Only a Failed restore request can be retried."
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:260
-msgid "Only objects tagged retention=business-archive use this OSS rule. Missing lifecycle rules do not block normal attachment storage."
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.py:120
 msgid "Only the restore worker may perform this status transition."
 msgstr ""
@@ -1984,10 +1972,6 @@ msgstr ""
 msgid "Rule Name"
 msgstr ""
 
-#: erpnext_s3_integration/object_storage/bucket_setup.py:225
-msgid "Rules without the business-archive tag may affect online attachments: {0}"
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.js:8
 msgid "Run Full Read/Write Test"
 msgstr ""
@@ -2164,12 +2148,6 @@ msgstr ""
 msgid "Success"
 msgstr ""
 
-#. Description of the 'Move Attachments to IA After (Days)' (Int) field in
-#. DocType 'Object Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Suggested transition for retention=business-archive objects."
-msgstr ""
-
 #. Description of the 'MIME Type' (Data) field in DocType 'Object Storage
 #. Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
@@ -2289,6 +2267,10 @@ msgstr ""
 msgid "The provider returned a temporary error. Retry after checking OSS service health."
 msgstr ""
 
+#: erpnext_s3_integration/file_hooks.py:189
+msgid "The referenced object is no longer available."
+msgstr ""
+
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:143
 msgid "The role must be attached to the Jakarta ECS instance. Docker obtains temporary credentials from ECS metadata."
 msgstr ""
@@ -2299,6 +2281,10 @@ msgstr ""
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.py:64
 msgid "This attachment is currently available and does not need a restore request."
+msgstr ""
+
+#: erpnext_s3_integration/file_hooks.py:225
+msgid "This file is being updated. Please retry shortly."
 msgstr ""
 
 #: erpnext_s3_integration/api.py:148
@@ -2471,7 +2457,16 @@ msgstr ""
 #. Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "business-archive"
+msgid "archive-delete"
+msgstr ""
+
+#. Option for the 'Retention Policy' (Select) field in DocType 'Object Storage
+#. Retention Rule'
+#. Option for the 'Default Retention Policy' (Select) field in DocType 'Object
+#. Storage Settings'
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
+msgid "archive-keep"
 msgstr ""
 
 #. Option for the 'Retention Policy' (Select) field in DocType 'Object Storage

@@ -10,7 +10,8 @@ Object storage for Frappe / ERPNext v16 attachments, attachment archives, and ba
 - Separate attachment and backup profiles and buckets.
 - Private objects with all downloads proxied through Frappe; no public provider URL or pre-signed redirect.
 - Authorized HTTP Range downloads with `206`, `Content-Range`, original Unicode filenames, and unsafe-extension download protection.
-- Content-hash-only attachment keys, shared-object reference checks, transaction-safe deletion, and asynchronous retries.
+- Content-hash-only attachment keys, shared-object reference checks, and per-object locks that serialize uploads and new File references with last-reference cleanup.
+- Asynchronous deletion retries after the database commit.
 - Automatic retention classification and OSS/S3 object tags.
 - Archive restore requests with permissions, polling, retry, expiry, and notifications.
 - Daily database backups with 30 successful daily restore points by default, plus separately selected local public/private files-folder archives.
@@ -108,6 +109,11 @@ that is already archived; use Archive Restore for that object. The backup
 bucket remains independent. Before enabling the lifecycle on an unreleased test
 site, check that only the two exact rules are enabled in OSS. No
 legacy policy aliases or historical data migration are provided.
+OSS runs lifecycle actions on its processing schedule after the configured age;
+the day count is not an exact deletion timestamp.
+Before production, the business owner must confirm that the actual expiration
+meets financial, tax, contract, and quality-traceability requirements. The
+365-day value is a recommendation, not a legal-retention guarantee.
 
 For recovery, align version history protection with the database restore
 window and verify a restored File reference against its object. The app never
@@ -126,6 +132,7 @@ Local and OSS retention are independent:
 - Upload failure skips OSS cleanup. Cleanup failure is logged without invalidating the newly uploaded restore point or deleting the local group.
 
 The default 30-restore-point policy stays in Standard storage. The app deletes expired objects through the configured storage backend (Alibaba Cloud OSS uses `DeleteObject`) and does not change Bucket versioning or Lifecycle. An OSS lifecycle rule remains optional and is never created or modified by the app.
+Backup objects keep the `retention=business-archive` tag for optional Backup Bucket rules; this is not an attachment retention policy.
 
 Capacity warnings ask administrators to reassess the backup architecture at 10 GB/45 minutes and become critical at 25 GB/90 minutes. They never reduce the configured OSS restore-point count automatically.
 

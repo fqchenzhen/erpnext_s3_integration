@@ -94,6 +94,9 @@ class TestAttachmentMigration(UnitTestCase):
 						return_value=StorageTarget.OBJECT_STORAGE,
 					),
 					patch("erpnext_s3_integration.attachment_migration._local_path", return_value=path),
+					patch(
+						"erpnext_s3_integration.attachment_migration.hold_object_storage_lock"
+					) as hold_lock,
 					patch("erpnext_s3_integration.attachment_migration._ensure_remote_file") as ensure_remote,
 					patch(
 						"erpnext_s3_integration.attachment_migration.generate_object_key",
@@ -109,8 +112,10 @@ class TestAttachmentMigration(UnitTestCase):
 					patch("erpnext_s3_integration.attachment_migration.frappe.clear_document_cache"),
 					patch("erpnext_s3_integration.attachment_migration.frappe.enqueue"),
 				):
+					ensure_remote.side_effect = lambda *_args: self.assertEqual(hold_lock.call_count, 1)
 					self.assertEqual(_migrate_url(url, service), (key, len(payload)))
 
+				hold_lock.assert_called_once_with("Profile", key)
 				ensure_remote.assert_called_once_with(path, service, key, digest, len(payload), path.name)
 				set_value.assert_called_once_with(
 					"File",
@@ -1068,23 +1073,25 @@ class IntegrationTestAttachmentCleanup(IntegrationTestCase):
 		path.write_bytes(payload)
 		file_names = []
 		try:
-			for _index in (1, 2):
-				file_doc = frappe.get_doc(
-					{
-						"doctype": "File",
-						"file_name": file_name,
-						"file_url": object_url,
-						"is_private": 0,
-						"file_size": len(payload),
-						"attached_to_doctype": "User",
-						"attached_to_name": "Administrator",
-						"object_storage_profile": profile.name,
-						"object_storage_key": object_key,
-						"object_storage_source_url": source_url,
-						"object_storage_migrated_at": add_days(now_datetime(), -8),
-					}
-				).insert(ignore_permissions=True)
-				file_names.append(file_doc.name)
+			with patch("erpnext_s3_integration.file_hooks.ObjectStorageService") as file_storage_service:
+				file_storage_service.return_value.backend.head.return_value = SimpleNamespace(key=object_key)
+				for _index in (1, 2):
+					file_doc = frappe.get_doc(
+						{
+							"doctype": "File",
+							"file_name": file_name,
+							"file_url": object_url,
+							"is_private": 0,
+							"file_size": len(payload),
+							"attached_to_doctype": "User",
+							"attached_to_name": "Administrator",
+							"object_storage_profile": profile.name,
+							"object_storage_key": object_key,
+							"object_storage_source_url": source_url,
+							"object_storage_migrated_at": add_days(now_datetime(), -8),
+						}
+					).insert(ignore_permissions=True)
+					file_names.append(file_doc.name)
 
 			backend = SimpleNamespace(
 				head=lambda key: SimpleNamespace(size=len(payload)),

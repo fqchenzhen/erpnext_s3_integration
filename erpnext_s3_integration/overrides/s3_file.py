@@ -10,6 +10,12 @@ from erpnext_s3_integration.object_urls import is_object_url
 
 
 class S3FileMixin:
+	def before_insert(self):
+		from erpnext_s3_integration.file_hooks import lock_existing_object_reference
+
+		lock_existing_object_reference(self)
+		return super().before_insert()
+
 	@property
 	def is_remote_file(self):
 		if is_object_url(self.file_url):

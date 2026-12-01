@@ -12,6 +12,10 @@ def _deny_file_read_for_test(doc, ptype=None, user=None, debug=False):
 
 class IntegrationTestObjectRestoreRequest(IntegrationTestCase):
 	def setUp(self):
+		self.file_storage_service_patch = patch("erpnext_s3_integration.file_hooks.ObjectStorageService")
+		self.file_storage_service = self.file_storage_service_patch.start()
+		self.addCleanup(self.file_storage_service_patch.stop)
+		self.file_storage_service.return_value.backend.head.return_value = ObjectInfo("test/object")
 		self.profile_name = f"Test Restore {frappe.generate_hash(length=8)}"
 		settings = frappe.get_single("Object Storage Settings")
 		settings.enable_attachment_storage = 0

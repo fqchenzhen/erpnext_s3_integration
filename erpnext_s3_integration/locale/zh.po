@@ -95,10 +95,6 @@ msgstr ""
 msgid "Active request"
 msgstr "活动恢复请求"
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:432
-msgid "Add tag condition: retention = business-archive"
-msgstr ""
-
 #. Label of the addressing_style (Select) field in DocType 'Object Storage
 #. Profile'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.json
@@ -497,10 +493,6 @@ msgstr "内置规则已更新，自定义规则已保留；启用分类前请复
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
 msgid "Bulk"
 msgstr ""
-
-#: erpnext_s3_integration/object_storage/setup_assistant.py:152
-msgid "Business archives use the configured lifecycle: {0}."
-msgstr "业务归档附件使用已配置的生命周期：{0}。"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.js:10
 msgid "Cancel"
@@ -1511,10 +1503,6 @@ msgstr ""
 msgid "Only a Failed restore request can be retried."
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:260
-msgid "Only objects tagged retention=business-archive use this OSS rule. Missing lifecycle rules do not block normal attachment storage."
-msgstr "只有带 retention=business-archive 标签的对象使用此 OSS 规则；Lifecycle 缺失不会阻塞普通附件存储。"
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.py:120
 msgid "Only the restore worker may perform this status transition."
 msgstr ""
@@ -1983,10 +1971,6 @@ msgstr ""
 msgid "Rule Name"
 msgstr "规则名称"
 
-#: erpnext_s3_integration/object_storage/bucket_setup.py:225
-msgid "Rules without the business-archive tag may affect online attachments: {0}"
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.js:8
 msgid "Run Full Read/Write Test"
 msgstr "运行完整读写测试"
@@ -2163,12 +2147,6 @@ msgstr ""
 msgid "Success"
 msgstr ""
 
-#. Description of the 'Move Attachments to IA After (Days)' (Int) field in
-#. DocType 'Object Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Suggested transition for retention=business-archive objects."
-msgstr ""
-
 #. Description of the 'MIME Type' (Data) field in DocType 'Object Storage
 #. Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
@@ -2288,6 +2266,10 @@ msgstr ""
 msgid "The provider returned a temporary error. Retry after checking OSS service health."
 msgstr ""
 
+#: erpnext_s3_integration/file_hooks.py:189
+msgid "The referenced object is no longer available."
+msgstr "引用的对象已不可用。"
+
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:143
 msgid "The role must be attached to the Jakarta ECS instance. Docker obtains temporary credentials from ECS metadata."
 msgstr "该角色必须绑定到雅加达 ECS 实例；Docker 会从 ECS 实例元数据获取临时凭证。"
@@ -2299,6 +2281,10 @@ msgstr ""
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.py:64
 msgid "This attachment is currently available and does not need a restore request."
 msgstr ""
+
+#: erpnext_s3_integration/file_hooks.py:225
+msgid "This file is being updated. Please retry shortly."
+msgstr "此文件正在更新，请稍后重试。"
 
 #: erpnext_s3_integration/api.py:148
 msgid "This object is archived. Create or check an Object Restore Request before downloading it."
@@ -2470,7 +2456,16 @@ msgstr "同城冗余存储"
 #. Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "business-archive"
+msgid "archive-delete"
+msgstr ""
+
+#. Option for the 'Retention Policy' (Select) field in DocType 'Object Storage
+#. Retention Rule'
+#. Option for the 'Default Retention Policy' (Select) field in DocType 'Object
+#. Storage Settings'
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
+msgid "archive-keep"
 msgstr ""
 
 #. Option for the 'Retention Policy' (Select) field in DocType 'Object Storage

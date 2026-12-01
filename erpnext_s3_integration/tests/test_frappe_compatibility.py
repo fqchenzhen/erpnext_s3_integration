@@ -21,6 +21,19 @@ class TestFileCompatibility(UnitTestCase):
 				arguments = {key: None for key in upstream.parameters if key != "self"}
 				inspect.signature(override).bind(None, **arguments)
 
+	def test_before_insert_locks_existing_object_and_calls_next_mixin(self):
+		class NativeFile:
+			def before_insert(self):
+				return "native before_insert"
+
+		class ExtendedFile(S3FileMixin, NativeFile):
+			pass
+
+		file_doc = ExtendedFile()
+		with patch("erpnext_s3_integration.file_hooks.lock_existing_object_reference") as lock_reference:
+			self.assertEqual(file_doc.before_insert(), "native before_insert")
+		lock_reference.assert_called_once_with(file_doc)
+
 	def test_folder_contents_are_rejected_for_local_and_object_urls(self):
 		for url in ("/files/folder", "/s3/private/key/folder"):
 			file = RemoteFile(url)
