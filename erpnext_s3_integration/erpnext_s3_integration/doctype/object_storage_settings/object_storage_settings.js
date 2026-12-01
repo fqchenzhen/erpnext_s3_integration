@@ -217,7 +217,7 @@ async function render_setup_assistant(frm) {
 function assistant_summary(message) {
 	const archive = message.features.find((feature) => feature.key === "attachment_archive");
 	if (archive?.status === "Needs Attention" && message.completed >= 2) {
-		return __("Attachment upload, download, and database backup can continue. The archive rule still needs attention.");
+		return __("Attachment upload, download, and database backup can continue. Archive rules still need attention.");
 	}
 	if (message.status === "Available") return __("Object storage is configured and healthy.");
 	return __("Follow the next highlighted action. The assistant handles save, verification, and enablement in order.");
@@ -343,6 +343,7 @@ function render_attachment_action(frm) {
 }
 
 function render_classification(frm) {
+	const delete_lifecycle = attachment_lifecycle_summary(frm);
 	const keep_lifecycle = verified_lifecycle_check(frm, "LIFECYCLE_KEEP")?.actual || __("Not Verified");
 	frm.get_field("classification_help").$wrapper.html(`
 		<div class="object-storage-subsection">
@@ -350,7 +351,8 @@ function render_classification(frm) {
 			<div class="text-muted">${escape_html(__("Classification assigns retention tags. It never moves a file to another bucket."))}</div>
 			<table class="table table-bordered table-sm object-storage-policy-table"><tbody>
 				<tr><td>${escape_html(__("Images, logos, avatars, and online business documents"))}</td><td><strong>permanent-hot</strong> · ${escape_html(__("Always Standard"))}</td></tr>
-				<tr><td>${escape_html(__("Ordinary transaction attachments"))}</td><td><strong>archive-keep</strong> · ${escape_html(keep_lifecycle)}</td></tr>
+				<tr><td>${escape_html(__("Protected attachments"))}</td><td><strong>archive-keep</strong> · ${escape_html(keep_lifecycle)}</td></tr>
+				<tr><td>${escape_html(__("Ordinary transaction attachments"))}</td><td><strong>archive-delete</strong> · ${escape_html(delete_lifecycle)}</td></tr>
 				<tr><td>${escape_html(__("Unmatched attachments"))}</td><td><strong>unclassified</strong> · ${escape_html(__("Keep Standard"))}</td></tr>
 			</tbody></table>
 		</div>`);
@@ -376,21 +378,27 @@ function verified_lifecycle_check(frm, code) {
 	return (details.checks || []).find((check) => check.code === code && check.status === "Passed") || null;
 }
 
+function attachment_lifecycle_summary(frm) {
+	return verified_lifecycle_check(frm, "LIFECYCLE")?.actual || __("Not Verified");
+}
+
 function render_attachment_lifecycle(frm) {
 	const snapshot = frm.__object_storage_assistant?.attachment_lifecycle;
 	const current = Boolean(snapshot && snapshot.profile === frm.doc.attachment_storage_profile);
 	const checks = current ? (snapshot.checks || []) : [];
+	const delete_rule = verified_lifecycle_check(frm, "LIFECYCLE");
 	const keep_rule = verified_lifecycle_check(frm, "LIFECYCLE_KEEP");
 	const problem = checks.some((item) => item.status !== "Passed");
 	const checked_at = current && snapshot.checked_at ? snapshot.checked_at : null;
 	const state = checked_at
-		? (problem || !keep_rule ? __("Needs Attention") : __("Passed"))
+		? (problem || !delete_rule || !keep_rule ? __("Needs Attention") : __("Passed"))
 		: __("Not Verified");
 	const summary = (check) => check?.actual || __("Not Verified");
 	frm.get_field("attachment_lifecycle_intro").$wrapper.html(`
 		<div class="object-storage-subsection">
 			<div class="object-storage-heading">${escape_html(__("Long-term Attachment Storage"))}</div>
 			<table class="table table-bordered table-sm object-storage-policy-table"><tbody>
+				<tr><td><strong>archive-delete</strong></td><td>${escape_html(summary(delete_rule))}</td></tr>
 				<tr><td><strong>archive-keep</strong></td><td>${escape_html(summary(keep_rule))}</td></tr>
 			</tbody></table>
 			<div class="text-muted">${escape_html(state)}${checked_at ? ` · ${escape_html(checked_at)}` : ""}</div>
@@ -485,10 +493,10 @@ async function verify_and_enable(frm, purpose, profile_name) {
 
 function show_enable_success(purpose, result) {
 	const checks = result.bucket_verification?.checks || [];
-	const lifecycle = checks.find((item) => ["LIFECYCLE_SCOPE", "LIFECYCLE_READ_FAILED", "LIFECYCLE_KEEP"].includes(item.code) && item.status !== "Passed");
+	const lifecycle = checks.find((item) => ["LIFECYCLE_SCOPE", "LIFECYCLE_READ_FAILED", "LIFECYCLE_TRANSITIONS", "LIFECYCLE", "LIFECYCLE_KEEP"].includes(item.code) && item.status !== "Passed");
 	const configured_summary = result.bucket_verification?.setup_plan?.summary;
 	const next_step = configured_summary
-		? __("Attachment storage is enabled. Configure the OSS lifecycle rule: {0}.", [configured_summary])
+		? __("Attachment storage is enabled. Configure both OSS lifecycle rules: {0}.", [configured_summary])
 		: __("Attachment upload and download are enabled. Next: review the configured lifecycle rule in Attachment Lifecycle settings.");
 	const remaining = lifecycle && purpose === "Attachments"
 		? `<div class="alert alert-warning">${escape_html(lifecycle.summary || next_step)}</div>` : "";
@@ -520,14 +528,14 @@ async function verify_bucket(frm, profile_name) {
 		type: "POST",
 		args: { profile_name },
 		freeze: true,
-		freeze_message: __("Checking bucket security and the archive rule..."),
+		freeze_message: __("Checking bucket security and archive rules..."),
 	});
 	show_bucket_result(message, profile_name);
 	await frm.reload_doc();
 }
 
 function show_bucket_result(result, profile_name) {
-	const priority = ["BUCKET_INFO_FAILED", "REGION", "PRIVATE_BUCKET", "BLOCK_PUBLIC_ACCESS", "REDUNDANCY", "LIFECYCLE_READ_FAILED", "LIFECYCLE_KEEP", "LIFECYCLE_SCOPE"];
+	const priority = ["BUCKET_INFO_FAILED", "REGION", "PRIVATE_BUCKET", "BLOCK_PUBLIC_ACCESS", "REDUNDANCY", "LIFECYCLE_READ_FAILED", "LIFECYCLE", "LIFECYCLE_KEEP", "LIFECYCLE_TRANSITIONS", "LIFECYCLE_SCOPE"];
 	const issue = priority.map((code) => result.checks.find((item) => item.code === code && item.status !== "Passed")).find(Boolean);
 	const rows = result.checks.map((item) => `<li>${escape_html(item.title)}: ${escape_html(item.summary)}</li>`).join("");
 	const permission_actions = issue?.provider_code === "AccessDenied"
@@ -559,11 +567,11 @@ async function show_bucket_setup_dialog(frm, profile_name) {
 	});
 	const rules = (plan.rules || []).map((rule) => {
 		const transitions = rule.transitions.map((item) => `${item.days}d ${item.storage_class}`).join(" → ");
-		const expiration = __("Never delete");
+		const expiration = rule.expiration_days ? `${rule.expiration_days}d Delete (changeable in OSS)` : __("Never delete");
 		return `<li><strong>${escape_html(rule.rule_id)}</strong>: retention=${escape_html(rule.tag_value)}; ${escape_html(transitions)} → ${escape_html(expiration)}</li>`;
 	}).join("");
 	const dialog = new frappe.ui.Dialog({
-		title: __("Configure OSS Attachment Archive Rule"),
+		title: __("Configure OSS Attachment Archive Rules"),
 		fields: [{ fieldname: "instructions", fieldtype: "HTML", options: `<ol>
 			<li>${escape_html(__("Open the Attachment Bucket in the Alibaba Cloud OSS console."))}</li>
 			<li>${escape_html(__("Open Data Management > Lifecycle."))}</li>

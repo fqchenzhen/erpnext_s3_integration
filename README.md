@@ -51,7 +51,7 @@ The app requires Frappe / ERPNext v16 and Python 3.14+.
 5. Click **Apply Recommended Jakarta Settings** on each profile. Production selects the Jakarta internal endpoint and ECS RAM Role; Development/Staging selects the public endpoint for isolated testing.
 6. Generate the two least-privilege RAM policies, create an ECS RAM Role, attach both policies, and bind the role to the ERPNext ECS instance.
 7. In Settings click **Save, Test and Enable**. The assistant saves safely, runs the current Full Test, enables the profile, links it, and enables the feature in the correct order.
-8. Unknown attachments remain `unclassified` and Standard. Optionally review the detailed rules and configure the Attachment Bucket lifecycle rule for `retention=archive-keep`.
+8. Unknown attachments remain `unclassified` and Standard. Optionally review the detailed rules and configure the two Attachment Bucket lifecycle rules for `retention=archive-delete` and `retention=archive-keep`.
 9. Database backup is selected by default. Local public/private files-folder archives are separate options and exclude attachments already stored in the Attachment Bucket.
 10. Complete an attachment restore drill only if Archive Restore is enabled.
 
@@ -85,25 +85,28 @@ The detailed Chinese runbook is in [USER_GUIDE.md](USER_GUIDE.md).
 ## Attachment long-term cold storage
 
 Unmatched attachments remain `unclassified` in Standard. Transaction attachments use
-`retention=archive-keep`. Images, logos, avatars, Item/BOM documents and CRM
+`retention=archive-delete`; an optional business resolver can promote protected
+attachments (such as a Problem Order) to `archive-keep`. Images, logos, avatars, Item/BOM documents and CRM
 Lead, Deal, Organization, Task and Note attachments use `permanent-hot` when
 their DocTypes exist and the File is attached to them. Communication and Comment
 remain unclassified by default.
 
-Create **one** Attachment Bucket lifecycle rule in OSS Console, limited to the
+Create **two** Attachment Bucket lifecycle rules in OSS Console, limited to the
 exact `<profile.prefix>/attachments/` prefix and the indicated single object tag:
 
 | Rule | Tag | IA | Archive | Expiration |
 | --- | --- | --- | --- | --- |
+| `erpnext-archive-delete` | `retention=archive-delete` | 30 days | 90 days | 365 days recommended; configurable in OSS |
 | `erpnext-archive-keep` | `retention=archive-keep` | 30 days | 90 days | Disabled |
 
-The app only reads lifecycle configuration. No enabled overlapping attachment rule
-may expire or archive other attachment classes. Permanent-hot and unclassified
+The app only reads lifecycle configuration. Both rules must use the same transitions. Only the exact `archive-delete` rule
+may expire attachments, and its expiration must follow the final transition.
+No overlapping rule may expire or archive other attachment classes. Permanent-hot and unclassified
 require no lifecycle rule. Objects are aged by OSS modification time, not the
 business document's date. Changing a retention tag does not restore an object
 that is already archived; use Archive Restore for that object. The backup
 bucket remains independent. Before enabling the lifecycle on an unreleased test
-site, check that no old or overlapping expiration rules remain in OSS. No
+site, check that only the two exact rules are enabled in OSS. No
 legacy policy aliases or historical data migration are provided.
 
 For recovery, align version history protection with the database restore
@@ -139,12 +142,12 @@ The Cypress Desk test is at `erpnext_s3_integration/cypress/integration/object_s
 
 ### Attachment classification overview
 
-The Settings classification summary shows three policies: `permanent-hot`,
-`unclassified`, and `archive-keep`, in descending shared-object protection
+The Settings classification summary shows four policies: `permanent-hot`,
+`unclassified`, `archive-keep`, and `archive-delete`, in descending shared-object protection
 order. Category identifies business usage independently of retention.
 Business apps may raise the retention rank through the optional
 `object_storage_retention_resolvers` hook without importing the storage app.
-No attachment policy automatically expires objects; authorized manual deletion
+Only `archive-delete` automatically expires objects; authorized manual deletion
 still follows the normal File reference and permission rules.
 Actual archive times come from the most recent verified OSS rule snapshot;
 unverified rules are labeled `Not Verified`.

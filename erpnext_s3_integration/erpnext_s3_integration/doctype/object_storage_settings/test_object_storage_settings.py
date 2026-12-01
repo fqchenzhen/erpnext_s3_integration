@@ -100,14 +100,14 @@ class IntegrationTestObjectStorageSettings(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			settings.validate()
 
-	def test_attachment_lifecycle_has_no_expiration_field(self):
+	def test_attachment_lifecycle_delete_is_recommended_at_365_days(self):
 		settings = frappe.get_single("Object Storage Settings")
 		settings.enable_attachment_storage = 0
 		settings.enable_backup_storage = 0
 		settings.attachment_lifecycle_ia_days = 30
 		settings.attachment_lifecycle_archive_days = 90
 		settings.attachment_lifecycle_cold_archive_days = 0
-		self.assertFalse(settings.meta.has_field("attachment_lifecycle_delete_days"))
+		settings.attachment_lifecycle_delete_days = 365
 		settings.validate()
 
 	def test_unreviewed_attachment_lifecycle_does_not_block_regular_attachments(self):
@@ -119,13 +119,12 @@ class IntegrationTestObjectStorageSettings(IntegrationTestCase):
 		settings.attachment_lifecycle_cold_archive_days = 0
 		settings.validate()
 
-	def test_attachment_lifecycle_rejects_out_of_order_transitions(self):
+	def test_attachment_lifecycle_delete_must_follow_cold_archive(self):
 		settings = frappe.get_single("Object Storage Settings")
 		settings.enable_attachment_storage = 0
 		settings.attachment_lifecycle_reviewed = 1
-		settings.attachment_lifecycle_ia_days = 30
-		settings.attachment_lifecycle_archive_days = 20
-		settings.attachment_lifecycle_cold_archive_days = 0
+		settings.attachment_lifecycle_cold_archive_days = 365
+		settings.attachment_lifecycle_delete_days = 365
 		with self.assertRaises(frappe.ValidationError):
 			settings.validate()
 
@@ -194,7 +193,7 @@ class IntegrationTestObjectStorageSettings(IntegrationTestCase):
 		run_full_test.side_effect = pass_test
 		inspect_bucket.return_value = {
 			"status": "Warning",
-			"checks": [{"code": "LIFECYCLE_KEEP", "status": "Warning", "summary": "Not configured"}],
+			"checks": [{"code": "LIFECYCLE", "status": "Warning", "summary": "Not configured"}],
 		}
 		result = verify_and_enable_profile("Attachments", profile.name)
 		settings = frappe.get_single("Object Storage Settings")

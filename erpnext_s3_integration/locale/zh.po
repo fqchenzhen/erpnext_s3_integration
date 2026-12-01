@@ -288,10 +288,6 @@ msgstr "附件上传和下载已启用；下一步：创建已配置的生命周
 msgid "Attachment upload and download are enabled. Next: review the configured lifecycle rule in Attachment Lifecycle settings."
 msgstr "附件上传和下载已启用；下一步：在附件生命周期设置中复核已配置的规则。"
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:80
-msgid "Attachment upload, download, and database backup can continue. The archive rule still needs attention."
-msgstr "附件上传、下载和数据库备份可以继续，归档规则仍需检查。"
-
 #. Option for the 'Purpose' (Select) field in DocType 'Object Storage Profile'
 #. Label of the attachments_tab (Tab Break) field in DocType 'Object Storage
 #. Settings'
@@ -561,10 +557,6 @@ msgstr ""
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:399
 msgid "Check the production bucket security settings."
 msgstr ""
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:387
-msgid "Checking bucket security and the archive rule..."
-msgstr "正在检查 Bucket 安全及归档规则…"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:339
 msgid "Checking connection, bucket security, and object operations..."
@@ -1777,8 +1769,8 @@ msgstr "已应用推荐的附件生命周期和 30 个备份恢复点。"
 #. Description of the 'Move Attachments to Archive After (Days)' (Int) field in
 #. DocType 'Object Storage Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Recommended for business documents that are rarely opened after three months. Archive is retained without automatic expiration."
-msgstr "建议用于三个月后很少打开的业务文档。归档后保留，不自动过期。"
+msgid "Recommended for business documents that are rarely opened after three months. 0 disables Archive."
+msgstr "建议用于三个月后很少打开的业务文档。0 表示关闭 Archive。"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:310
 msgid "Recovery point objective"
@@ -2632,9 +2624,47 @@ msgstr "普通交易单据附件"
 msgid "Protected attachments"
 msgstr "受保护的附件"
 
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:76
+msgid "Attachment delete days must be 0 (never delete) or later than the last enabled transition."
+msgstr "附件删除天数必须为 0（不删除）或大于最后一个启用的转换天数。"
 
-msgid "The archive rule passed the last OSS lifecycle check: {0}."
-msgstr "归档规则已通过上次 OSS 生命周期检查：{0}。"
+msgid "Archive-delete lifecycle"
+msgstr "自动过期归档生命周期"
 
-msgid "Attachment storage is enabled. Configure the OSS lifecycle rule: {0}."
-msgstr "附件存储已启用。请配置 OSS 生命周期规则：{0}。"
+msgid "The two archive rules must have the same IA and Archive transitions."
+msgstr "两条归档规则必须使用相同的 IA 和 Archive 转换时间。"
+
+msgid "Archive lifecycle consistency"
+msgstr "归档生命周期一致性"
+
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:80
+msgid "Attachment upload, download, and database backup can continue. Archive rules still need attention."
+msgstr "附件上传、下载和数据库备份可继续运行；归档规则仍需处理。"
+
+#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:387
+msgid "Checking bucket security and archive rules..."
+msgstr ""
+
+msgid "Both archive rules passed the last OSS lifecycle check: {0}."
+msgstr "两条归档规则已通过上次 OSS 生命周期检查：{0}。"
+
+msgid "Attachment storage is enabled. Configure both OSS lifecycle rules: {0}."
+msgstr "附件存储已启用。请配置两条 OSS 生命周期规则：{0}。"
+
+msgid "Configure OSS Attachment Archive Rules"
+msgstr "配置 OSS 附件归档规则"
+
+msgid "Suggested transition for retention=archive-delete objects."
+msgstr "建议对自动过期归档对象执行此转换。"
+
+msgid "Suggested Delete After (Days)"
+msgstr "建议删除天数"
+
+msgid "Recommendation only; the actual expiry is set in OSS Console and read during bucket verification."
+msgstr "仅为建议值；实际过期时间在 OSS 控制台设置，并在 Bucket 核验时读取。"
+
+msgid "Archive-keep lifecycle"
+msgstr "长期保留归档生命周期"
+
+msgid "Never delete"
+msgstr "不自动删除"

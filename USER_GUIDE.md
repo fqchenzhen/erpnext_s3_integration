@@ -118,8 +118,8 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
 
 ## 七、附件、分类与长期冷存储
 
-**分类摘要**：在 Attachment Classification 展示三种策略：
-`permanent-hot`、`unclassified`、`archive-keep`。在线主数据图片与技术文件、CRM 业务附件采用 `permanent-hot`；交易附件采用 `archive-keep`。Category 独立表达业务类别；未知分类安全保留，所有附件均不自动过期。授权手动删除仍遵循原有 File 权限与共享引用机制。
+**分类摘要**：在 Attachment Classification 展示四种策略：
+`permanent-hot`、`unclassified`、`archive-keep`、`archive-delete`。在线主数据图片与技术文件、CRM 业务附件采用 `permanent-hot`；普通交易附件采用 `archive-delete`；Problem Order 等受保护的业务附件采用 `archive-keep`。Category 独立表达业务类别；未知分类安全保留，仅 `archive-delete` 自动过期。授权手动删除仍遵循原有 File 权限与共享引用机制。
 归档时间取上次有效 OSS 校验快照，未核验时不把推荐天数当作实际配置。
 
 
@@ -132,21 +132,22 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
 3. Retention Classification 只判断附件应该保持热存储还是以后转冷，不决定附件存到哪个 Bucket：
    - `Rule Name` 只是便于管理员识别的名称，不参与匹配。
    - `Scope`、DocType/Field、MIME Type、File Extension 和 Priority 才是匹配条件。
-   - 匹配结果写为对象标签，例如 `retention=archive-keep`。
+   - 匹配结果写为对象标签，例如 `retention=archive-delete`。
 4. 默认策略固定为 `unclassified`。没有确定命中规则的附件保持 Standard，不会因为未知类型而自动转冷。
 5. 在 Attachment Bucket 打开 `Data Management > Lifecycle > Create Rule`。
-6. 仅创建一条 `retention=archive-keep` 的规则，限定附件 prefix，不能匹配备份 prefix。
+6. 创建两条规则，分别匹配 `retention=archive-delete` 和 `retention=archive-keep`，限定附件 prefix，不能匹配备份 prefix。
 7. 配置：
    - 30 天转 IA
    - 90 天转 Archive，Cold Archive 关闭
-   - Expiration 必须关闭
+   - `archive-delete`：默认建议 365 天 Expiration，实际期限由 OSS 控制台配置
+   - `archive-keep`：Expiration 必须关闭
 8. 保存后回到 ERPNext 点击 **重新检查**。系统只读验证规则，Lifecycle 缺失或错误不会阻塞普通附件上传下载，只影响“附件归档”状态。
 
-只有明确命中归档规则或授权人工覆盖的附件才写入 `archive-keep`。`permanent-hot` 和 `unclassified` 均保持 Standard，无需单独配置 Lifecycle。共享对象采用最高保护等级。禁止任何覆盖附件 prefix 的自动过期规则。
+只有明确命中归档规则或授权人工覆盖的附件才写入归档策略；普通交易附件使用 `archive-delete`，业务保护例外使用 `archive-keep`。`permanent-hot` 和 `unclassified` 均保持 Standard，无需单独配置 Lifecycle。共享对象采用最高保护等级。禁止其他覆盖附件 prefix 的自动过期规则。
 
 OSS 生命周期按对象的最后修改时间计算天数，不是按 ERPNext File 的创建时间计算。重新上传生成新对象时，生命周期会从新对象的最后修改时间重新计算。
 
-修改标签不会把已经归档的对象直接恢复到 Standard，需要走现有 Archive Restore 流程。开发阶段不提供旧策略别名或历史迁移；启用归档前检查 OSS 控制台，确保没有旧过期规则或其他覆盖附件范围的规则。应用只写对象标签并给出引导，不会修改 OSS Lifecycle。若附件没有转冷，先检查 File 的 `object_tag_status=Passed`、OSS 对象标签和规则是否位于正确的 Attachment Bucket。
+修改标签不会把已经归档的对象直接恢复到 Standard，需要走现有 Archive Restore 流程。开发阶段不提供旧策略别名或历史迁移；启用归档前检查 OSS 控制台，确保只有两条精确 Tag + Prefix 规则生效。应用只写对象标签并给出引导，不会修改 OSS Lifecycle。若附件没有转冷，先检查 File 的 `object_tag_status=Passed`、OSS 对象标签和规则是否位于正确的 Attachment Bucket。
 
 ## 八、数据库备份与本地文件目录备份
 
@@ -183,6 +184,7 @@ Backups 页面动态显示本地备份组上限、OSS 成功日期数量、最�
 1. `permanent-hot`
 2. `unclassified`
 3. `archive-keep`
+4. `archive-delete`
 
 如果多个 File 共用同一个内容哈希对象，对象标签采用最热策略。对象标签只有 retention、category、application、environment 和 site，不要把客户姓名、证件号或业务内容写入 category。
 
@@ -226,9 +228,9 @@ Backups 页面动态显示本地备份组上限、OSS 成功日期数量、最�
 - 未命中规则的附件为 `unclassified` 并保持 Standard。
 - 数据库和同组 `site_config_backup.json` 默认每天 02:00 上传；本地组数遵循 System Settings，OSS 独立保留最近 30 个成功日期。
 - 已进入 Attachment Bucket 的实时附件不会被 Local Private Files Folder Backup 重复打包。
-- `archive-keep` 附件按 30 天 IA、90 天 Archive，禁止自动过期；其他附件保持 Standard。
+- 两种归档策略均按 30 天 IA、90 天 Archive；`archive-delete` 按 OSS 配置过期，`archive-keep` 不过期；在线及未分类附件保持 Standard。
 - Backup Lifecycle 默认为关闭；如启用，只作用于 Backup Bucket 的备份 prefix，不影响 Attachment Bucket。
 - 归档请求完成 Requested / Restoring / Ready / Expired 与失败重试。
 - Bucket 始终 Private + Block Public Access，无预签名直链、CDN 或浏览器直传。
 
-**附件 Lifecycle 页面（当前设计）**：仅展示上次经 OSS 验证的 `archive-keep` 实际配置及检查时间，提供“Check Again”和“Open OSS Console”；未核验时显示 `Not Verified`。旧建议天数字段仅用于生成控制台配置说明，不再显示为无法编辑的输入框。备份 Bucket Lifecycle 配置保持不变。
+**附件 Lifecycle 页面（当前设计）**：仅展示上次经 OSS 验证的 `archive-delete` 和 `archive-keep` 实际配置及检查时间，提供“Check Again”和“Open OSS Console”；未核验时显示 `Not Verified`。旧建议天数字段仅用于生成控制台配置说明，不再显示为无法编辑的输入框。备份 Bucket Lifecycle 配置保持不变。

@@ -9,6 +9,7 @@ from frappe.utils import now_datetime
 from erpnext_s3_integration.object_storage.alibaba_oss import AlibabaOSSBackend
 from erpnext_s3_integration.object_storage.errors import classify_storage_error
 
+ARCHIVE_DELETE_ID = "erpnext-archive-delete"
 ARCHIVE_KEEP_ID = "erpnext-archive-keep"
 ATTACHMENT_LIFECYCLE_TRANSITIONS = ((30, "IA"), (90, "Archive"))
 
@@ -32,15 +33,20 @@ def verify_bucket_configuration(profile_name: str) -> dict:
 def build_bucket_setup_plan(profile, settings) -> dict:
 	prefix = attachment_object_prefix(profile)
 	transitions = _expected_transitions()
+	delete_rule = {
+		"rule_id": ARCHIVE_DELETE_ID, "prefix": prefix,
+		"tag_key": "retention", "tag_value": "archive-delete",
+		"transitions": transitions, "expiration_days": 365,
+	}
 	keep_rule = {
 		"rule_id": ARCHIVE_KEEP_ID, "prefix": prefix,
 		"tag_key": "retention", "tag_value": "archive-keep",
 		"transitions": transitions, "expiration_days": None,
 	}
 	return {
-		**keep_rule, "rules": [keep_rule],
+		**delete_rule, "rules": [delete_rule, keep_rule],
 		"console_url": f"https://oss.console.aliyun.com/bucket/oss-{profile.region}/{profile.bucket}/lifecycle",
-		"summary": _lifecycle_summary(transitions),
+		"summary": _lifecycle_summary(transitions, 365) + "; archive-keep: Never delete",
 	}
 
 
@@ -95,18 +101,23 @@ def inspect_bucket_configuration(profile, settings, *, persist: bool = False) ->
 		)
 		_persist_verification(profile, result)
 		if profile.purpose == "Attachments":
+			lifecycle_ready = attachment_lifecycle_ready(checks)
 			frappe.db.set_single_value(
 				"Object Storage Settings",
 				"attachment_lifecycle_reviewed",
-				int(attachment_lifecycle_ready(checks)),
+				int(lifecycle_ready),
 			)
 	return result
 
 
 def attachment_lifecycle_ready(checks: list[dict]) -> bool:
-	return any(
-		item["code"] == "LIFECYCLE_KEEP" and item["status"] == "Passed" for item in checks
-	) and not any(item["code"] in {"LIFECYCLE_SCOPE", "LIFECYCLE_READ_FAILED"} for item in checks)
+	return all(
+		any(item["code"] == code and item["status"] == "Passed" for item in checks)
+		for code in ("LIFECYCLE", "LIFECYCLE_KEEP")
+	) and not any(
+		item["code"] in {"LIFECYCLE_SCOPE", "LIFECYCLE_TRANSITIONS", "LIFECYCLE_READ_FAILED"}
+		for item in checks
+	)
 
 
 def bucket_verification_fingerprint(profile, settings=None) -> str:
@@ -120,7 +131,7 @@ def bucket_verification_fingerprint(profile, settings=None) -> str:
 		profile.prefix,
 	]
 	if profile.purpose == "Attachments":
-		values.append("attachment-archive-keep-v1")
+		values.append("attachment-dual-archive-v2")
 	return hashlib.sha256("\x1f".join(value or "" for value in values).encode()).hexdigest()
 
 
@@ -196,18 +207,37 @@ def _lifecycle_checks(backend, profile, settings) -> list[dict]:
 				code_detail=details.code, ram_action="oss:GetBucketLifecycle", request_id=_request_id(exc),
 			)]
 
-	plan = build_bucket_setup_plan(profile, settings)["rules"][0]
-	matches = [rule for rule in rules if _rule_matches(rule, plan)]
-	rule = matches[0] if matches else None
-	checks = [_check(
-		"LIFECYCLE_KEEP", _("Archive-keep lifecycle"), "Passed" if rule else "Warning",
-		_("Configured in OSS: {0}").format(_exact_rule_summary(rule))
-		if rule else _("Configure the OSS tag-filtered rule: {0}").format(plan["rule_id"]),
-		plan["tag_value"], _exact_rule_summary(rule),
-	)]
-	dangerous = [r.id or _("Unnamed rule") for r in rules if _is_dangerous_rule(r, plan["prefix"])]
-	if len(matches) > 1:
-		dangerous.extend(r.id or _("Unnamed rule") for r in matches)
+	plans = build_bucket_setup_plan(profile, settings)["rules"]
+	checks = []
+	matched = {}
+	for plan in plans:
+		code = "LIFECYCLE" if plan["tag_value"] == "archive-delete" else "LIFECYCLE_KEEP"
+		rule = next((r for r in rules if _rule_matches(r, plan)), None)
+		matched[plan["tag_value"]] = rule
+		checks.append(_check(
+			code,
+			_("Archive-delete lifecycle") if code == "LIFECYCLE" else _("Archive-keep lifecycle"),
+			"Passed" if rule else "Warning",
+			_("Configured in OSS: {0}").format(_exact_rule_summary(rule))
+			if rule else _("Configure the OSS tag-filtered rule: {0}").format(plan["rule_id"]),
+			plan["tag_value"], _exact_rule_summary(rule),
+		))
+	if matched["archive-delete"] and matched["archive-keep"] and (
+		_transition_pairs(matched["archive-delete"]) != _transition_pairs(matched["archive-keep"])
+	):
+		checks.append(_check(
+			"LIFECYCLE_TRANSITIONS", _("Archive lifecycle consistency"), "Warning",
+			_("The two archive rules must have the same IA and Archive transitions."),
+		))
+	dangerous = [r.id or _("Unnamed rule") for r in rules if _is_dangerous_rule(r, plans[0]["prefix"])]
+	for policy in ("archive-delete", "archive-keep"):
+		duplicates = [
+			r for r in rules
+			if r.status == "Enabled" and (r.prefix or "") == plans[0]["prefix"]
+			and {t.key: t.value for t in (r.tags or [])} == {"retention": policy}
+		]
+		if len(duplicates) > 1:
+			dangerous.extend(r.id or _("Unnamed rule") for r in duplicates)
 	if dangerous:
 		checks.append(_check(
 			"LIFECYCLE_SCOPE", _("Lifecycle rule scope"), "Warning",
@@ -235,7 +265,10 @@ def _rule_matches(rule, plan: dict) -> bool:
 	)
 	if transitions != expected_transitions:
 		return False
-	return rule.expiration is None
+	if plan["tag_value"] == "archive-keep":
+		return rule.expiration is None
+	expiration = getattr(rule.expiration, "days", None) if rule.expiration else None
+	return bool(expiration and int(expiration) > transitions[-1][0])
 
 
 def _is_dangerous_rule(rule, target_prefix: str) -> bool:
@@ -244,6 +277,8 @@ def _is_dangerous_rule(rule, target_prefix: str) -> bool:
 	tags = {t.key: t.value for t in (rule.tags or [])}
 	if tags == {"retention": "archive-keep"}:
 		return not _rule_matches(rule, {"prefix": target_prefix, "tag_value": "archive-keep"})
+	if tags == {"retention": "archive-delete"}:
+		return not _rule_matches(rule, {"prefix": target_prefix, "tag_value": "archive-delete"})
 	return bool(rule.transitions or rule.expiration)
 
 

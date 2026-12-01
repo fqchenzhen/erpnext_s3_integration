@@ -62,7 +62,7 @@ class TestAttachmentMigration(UnitTestCase):
 			"Sales Order", "Sales Invoice", "Purchase Order", "Purchase Invoice", "Delivery Note",
 			"Purchase Receipt", "Payment Entry", "Journal Entry", "Stock Entry", "Quality Inspection", "Expense Claim",
 		):
-			self.assertEqual(policies[doctype], "archive-keep")
+			self.assertEqual(policies[doctype], "archive-delete")
 		self.assertNotIn("Communication", policies)
 		self.assertNotIn("Comment", policies)
 

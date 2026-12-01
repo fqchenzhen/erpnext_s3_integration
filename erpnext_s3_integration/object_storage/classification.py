@@ -9,9 +9,10 @@ from erpnext_s3_integration.object_storage.service import ObjectStorageService
 
 # Shared objects keep the highest protection against archival.
 RETENTION_RANK = {
-	"archive-keep": 0,
-	"unclassified": 1,
-	"permanent-hot": 2,
+	"archive-delete": 0,
+	"archive-keep": 1,
+	"unclassified": 2,
+	"permanent-hot": 3,
 }
 SCOPE_RANK = {"DocType and Field": 0, "DocType": 1, "MIME Type": 2, "File Extension": 3}
 
@@ -175,6 +176,30 @@ def classify_file(file_doc, rules, default_policy: str = "unclassified") -> Clas
 				[base, Classification(policy, "business-exception", "Business Retention Hook")]
 			)
 	return base
+
+
+def refresh_document_retention(doctype: str, name: str, protecting: bool = False) -> dict:
+	"""Trusted cross-app hook: promote synchronously, safely demote with retries."""
+	if not frappe.db.get_single_value("Object Storage Settings", "enable_auto_classification"):
+		frappe.throw("Enable automatic classification before changing protected order attachments.")
+	files = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": doctype, "attached_to_name": name},
+		fields=["name", "object_storage_key", "object_storage_profile"],
+	)
+	seen = set()
+	failed = 0
+	for file_doc in files:
+		key = (file_doc.object_storage_profile, file_doc.object_storage_key)
+		if not all(key) or key in seen:
+			continue
+		seen.add(key)
+		# A failed promotion must roll back the business mark. A failed
+		# demotion leaves the safer archive-keep tag and is retried after commit.
+		tag_file_object(file_doc.name, raise_on_error=bool(protecting))
+		if frappe.db.get_value("File", file_doc.name, "object_tag_status") != "Passed":
+			failed += 1
+	return {"objects": len(seen), "failed": failed}
 
 
 def get_default_retention_policy(settings, purpose: str | None = None) -> str:
