@@ -93,6 +93,21 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
 3. 点击 `More > Instance Settings > Bind/Replace RAM Role`。
 4. 选择刚创建的角色并确认。
 
+### 4. ECS Docker Compose 网络与安全验收
+
+生产环境保持现有 Compose 网络，不为 OSS 单独部署反向代理、NAT Gateway 或公网出口。在实际调用 OSS 的 Web/Backend 和各相关 Worker 容器内分别验证，而不是只在 ECS 宿主机测试：
+
+- Jakarta 内网 Endpoint 能正常解析，且对应 Bucket 域名可通过 HTTPS 443 建立连接。未签名请求返回 OSS 403 只能证明网络可达，不能证明 RAM 授权正确。
+- 容器能访问 ECS 实例元数据地址 `100.100.100.200`，并通过 IMDSv2 获取实例角色。SDK 明确禁止 IMDSv1 回退；遇到失败检查容器路由、防火墙及 HTTP 代理绕过配置，不关闭安全加固、不改用长期 AccessKey，也不默认切换 host 网络。
+- 只允许受信任的应用进程或容器访问实例元数据；同一 ECS RAM Role 不是容器级权限隔离。禁止在日志、截图或命令输出中暴露元数据 Token、STS 凭证或备份配置密钥。
+- 附件和备份各自通过已有 Profile Full Test；再通过真实 Web 上传/下载及 Worker 备份、分类、恢复等已启用功能验证。宿主机连通或单个 Profile 测试不能替代这些验收。
+
+同地域 ECS 与 OSS 的内网传输不产生 OSS 公网出流量费用，但 OSS 存储、请求、适用的数据取回，以及 ERPNext 通过 ECS 公网向用户下载产生的带宽或流量费用仍按各产品计费规则计算。Private + Block Public Access 不等于禁止所有已授权的公网请求；如有强制 VPC 来源限制需求，另行评估 Bucket Policy / VPC Gateway Endpoint，并验证管理员灾备访问，基础部署不默认增加该设施。
+
+官方参考：[OSS 地域与 Endpoint](https://www.alibabacloud.com/help/en/oss/user-guide/regions-and-endpoints)、[ECS 实例元数据](https://www.alibabacloud.com/help/en/ecs/user-guide/view-instance-metadata/)、[OSS 流量费用](https://www.alibabacloud.com/help/en/oss/traffic-fees)。
+
+从测试环境迁移到生产环境时使用独立的生产 Bucket 和 Profile。已经被 File 引用的 Profile 不得直接改指到未迁移对象的新 Bucket；保留原有映射，或先完成对象复制、引用及恢复验证，再切换。不要通过关闭原 Profile 来模拟故障回退，否则既有对象附件也可能无法读取。
+
 ## 六、运行完整读写测试
 
 分别打开两个 Profile，点击 `Test > Run Full Read/Write Test`。测试顺序为：
