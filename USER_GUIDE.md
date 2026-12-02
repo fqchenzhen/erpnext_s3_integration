@@ -128,7 +128,7 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
 这里的“附件长期存储”不是把 `Backup` 文件夹再复制一份，也不是生成第二份附件备份；它是让 Attachment Bucket 中同一个对象在时间满足条件后，从 Standard 转换为 IA，再转换为 Archive。File 记录和 `/s3/{key}` 地址不变，进入 Archive 后通过 Object Restore Request 恢复临时可读副本。
 
 1. 在 Settings 打开 **Attachments / 附件**。连接状态、自动分类、Retention Rules 和附件长期冷存储都在这一个页签内。
-   Retention Rules 概览统一显示已保存的可编辑规则和应用管理的只读业务条件；点击 Edit Classification Rules 展开原生表格，保存后概览刷新。
+   Retention Rules 是唯一规则入口。默认展示已保存规则及应用管理的只读条件；点击 Edit 原位切换为原生编辑表格，只读业务条件仍然可见。Done 仅退出编辑，不自动保存或丢弃草稿；使用表单 Save 保存。Preview、Recalculate 和 Check Again 之前必须保存设置；重新分类需要确认自动过期风险。Attachment Lifecycle 单独展示实际 OSS 核验时间和状态，策略说明不重复生命周期时间。
 2. Attachment 是用户通过 Frappe 上传并实时写入 Attachment Bucket 的 File 对象，不是备份压缩包。Private 和 Public 附件都可以是对象存储附件，区别是 Frappe 权限与 Object Key 的 visibility 路径。
 3. Retention Classification 只判断附件应该保持热存储还是以后转冷，不决定附件存到哪个 Bucket：
    - `Rule Name` 只是便于管理员识别的名称，不参与匹配。
@@ -176,7 +176,7 @@ Backups 页面动态显示本地备份组上限、OSS 成功日期数量、最�
 
 ## 九、Retention Rules 的判断顺序
 
-在 Settings 的 **Attachments > Attachment Classification > Edit Classification Rules** 中配置规则。入口始终可见。匹配优先级固定为：
+在 Settings 的 **Attachments > Attachment Classification > Retention Rules > Edit** 中配置规则。入口始终可见。匹配优先级固定为：
 
 1. File 上的 `Retention Override`（授权管理员人工覆盖）
 2. DocType + Field

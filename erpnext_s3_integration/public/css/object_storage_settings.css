@@ -70,7 +70,8 @@
 	margin: 1rem 0 0;
 }
 
-.object-storage-policy-table td:first-child {
+.object-storage-policy-table td:first-child,
+.object-storage-policy-table th[scope="row"] {
 	width: 58%;
 }
 
@@ -139,4 +140,30 @@
 	top: 0;
 	background: var(--card-bg);
 	z-index: 1;
+}
+
+.object-storage-rules-header,
+.object-storage-lifecycle-status {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.object-storage-rules-header {
+	justify-content: space-between;
+}
+
+.object-storage-rule-table .table {
+	margin-bottom: 0;
+}
+
+.object-storage-rule-table th,
+.object-storage-rule-table td {
+	vertical-align: middle;
+	overflow-wrap: anywhere;
+}
+
+[data-fieldname="storage_exceptions_html"] details + details {
+	margin-top: 0.75rem;
 }

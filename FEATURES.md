@@ -28,7 +28,7 @@
 - Policies, highest to lowest shared-object protection: `permanent-hot`, `unclassified`, `archive-keep`, `archive-delete`.
 - Explicit online files remain Standard; unknown files remain safely online.
 - Attachment tags: retention, application, environment, and site. Backup tags stay independent.
-- Unified saved Retention Rules overview, native editable grid, optional app defaults and read-only dynamic conditions.
+- Unified Retention Rules with mutually exclusive saved and native editable views, optional app defaults and read-only dynamic conditions.
 - Preview explains base rule, effective shared policy, storage target and last applied tag status; local storage exceptions remain visible.
 - No automatic provider lifecycle, ACL, versioning, or bucket-policy mutation.
 

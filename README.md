@@ -176,8 +176,11 @@ MIT
 ### Unified retention rules
 
 Attachment Classification shows one saved-rule overview containing configured
-rules and read-only app-managed conditions. Edit configured rules in the native
-child table under Edit Classification Rules, then save. The overview also
+rules and read-only app-managed conditions. Select Edit in Retention Rules to
+replace the saved configured rows with the native child table; app-managed
+conditions remain visible and read-only. Done returns to saved rules without
+saving or discarding drafts. Save before preview, recalculation or verification.
+The overview also
 explains local storage exceptions and precedence. Preview reports the current
 base rule, effective file/object policy, shared reference count, and last
 recorded successful tag status; it is read-only and not an OSS live check.

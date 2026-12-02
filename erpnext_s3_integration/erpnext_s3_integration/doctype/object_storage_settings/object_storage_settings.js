@@ -2,10 +2,11 @@ frappe.ui.form.on("Object Storage Settings", {
 	refresh(frm) {
 		frm.set_query("attachment_storage_profile", () => ({ filters: { purpose: "Attachments" } }));
 		frm.set_query("backup_storage_profile", () => ({ filters: { purpose: "Backups" } }));
+		frm._retention_rules_editing = false;
+		frm._saved_attachment_profile = frm.doc.attachment_storage_profile;
 		render_setup_assistant(frm);
 		render_attachment_status(frm);
 		render_classification(frm);
-		render_attachment_lifecycle(frm);
 		render_backup_status(frm);
 		render_restore_help(frm);
 		render_settings_actions(frm);
@@ -188,13 +189,29 @@ function clean_local_attachments() {
 
 
 async function render_setup_assistant(frm) {
-	const { message } = await frappe.call({
-		method: settings_method("get_setup_assistant"),
-		type: "GET",
-	});
-	if (!message || !frm.get_field("setup_progress_html")) return;
+	const request = (frm._setup_assistant_request || 0) + 1;
+	frm._setup_assistant_request = request;
+	frm._attachment_lifecycle_loading = true;
+	frm._attachment_lifecycle_load_failed = false;
+	frm.__object_storage_assistant = null;
+	frm.get_field("setup_progress_html").$wrapper.text(__("Checking…"));
+	render_attachment_lifecycle(frm);
+	let message;
+	try {
+		({ message } = await frappe.call({ method: settings_method("get_setup_assistant"), type: "GET" }));
+	} catch (error) {
+		if (frm._setup_assistant_request !== request) return;
+		frm._attachment_lifecycle_load_failed = true;
+	}
+	if (frm._setup_assistant_request !== request) return;
+	frm._attachment_lifecycle_loading = false;
+	frm._attachment_lifecycle_load_failed ||= !message;
 	frm.__object_storage_assistant = message;
-	render_attachment_policy(frm);
+	render_attachment_lifecycle(frm);
+	if (!message) {
+		frm.get_field("setup_progress_html").$wrapper.text(__("Could not load setup status. Refresh to try again."));
+		return;
+	}
 	const attention = message.features.filter((feature) => feature.status === "Needs Attention" || feature.status === "Check Failed" || feature.status === "Not Configured").length;
 	const rows = message.features.map((feature, index) => assistant_row(feature, index)).join("");
 	const next_action = message.next_action;
@@ -321,7 +338,11 @@ function show_profile_setup_dialog(frm, purpose) {
 
 async function render_attachment_status(frm) {
 	const wrapper = frm.get_field("attachment_setup_help").$wrapper;
-	const profile = await profile_values(frm.doc.attachment_storage_profile);
+	const profile_name = frm.doc.attachment_storage_profile;
+	const request = (frm._attachment_status_request || 0) + 1;
+	frm._attachment_status_request = request;
+	const profile = await profile_values(profile_name);
+	if (frm._attachment_status_request !== request || frm.doc.attachment_storage_profile !== profile_name) return;
 	if (!profile) {
 		wrapper.html(status_surface(__("Attachment Storage"), __("Not configured"), __("Create a dedicated private Attachment Bucket in Jakarta OSS."), "gray"));
 	} else {
@@ -343,16 +364,13 @@ function render_attachment_action(frm) {
 }
 
 function render_classification(frm) {
-	const delete_lifecycle = attachment_lifecycle_summary(frm);
-	const keep_lifecycle = verified_lifecycle_check(frm, "LIFECYCLE_KEEP")?.actual || __("Not Verified");
 	frm.get_field("classification_help").$wrapper.html(`
 		<div class="object-storage-subsection">
-			<div class="object-storage-heading">${escape_html(__("Attachment Classification"))}</div>
 			<div class="text-muted">${escape_html(__("Classification assigns retention tags. It never moves a file to another bucket."))}</div>
 			<table class="table table-bordered table-sm object-storage-policy-table"><tbody>
 				<tr><td>${escape_html(__("Images, logos, avatars, and online business documents"))}</td><td><strong>permanent-hot</strong> · ${escape_html(__("Always Standard"))}</td></tr>
-				<tr><td>${escape_html(__("Protected attachments"))}</td><td><strong>archive-keep</strong> · ${escape_html(keep_lifecycle)}</td></tr>
-				<tr><td>${escape_html(__("Ordinary transaction attachments"))}</td><td><strong>archive-delete</strong> · ${escape_html(delete_lifecycle)}</td></tr>
+				<tr><td>${escape_html(__("Protected attachments"))}</td><td><strong>archive-keep</strong> · ${escape_html(__("Archive and retain"))}</td></tr>
+				<tr><td>${escape_html(__("Ordinary transaction attachments"))}</td><td><strong>archive-delete</strong> · ${escape_html(__("Archive and expire"))}</td></tr>
 				<tr><td>${escape_html(__("Unmatched attachments"))}</td><td><strong>unclassified</strong> · ${escape_html(__("Keep Standard"))}</td></tr>
 			</tbody></table>
 		</div>`);
@@ -360,48 +378,73 @@ function render_classification(frm) {
 	actions.html(`<div class="object-storage-secondary-actions">
 		<button class="btn btn-default btn-sm" data-classification="preview">${escape_html(__("Preview an Attachment"))}</button>
 		<button class="btn btn-default btn-sm" data-classification="recalculate">${escape_html(__("Recalculate Existing Attachments"))}</button>
-		<button class="btn btn-default btn-sm" data-classification="edit">${escape_html(__("Edit Classification Rules"))}</button>
 	</div>`);
-	actions.find("[data-classification=preview]").on("click", preview_classification);
-	actions.find("[data-classification=recalculate]").on("click", recalculate_classification);
-	actions.find("[data-classification=edit]").on("click", () => expand_section(frm, "classification_rules_section"));
+	actions.find("[data-classification=preview]").on("click", () => preview_classification(frm));
+	actions.find("[data-classification=recalculate]").on("click", () => recalculate_classification(frm));
+	frm.get_field("classification_warning").$wrapper.html(`<p class="text-muted">${escape_html(__("Unclassified objects are not automatically archived. Review rules, preview results, and recalculate existing objects before enabling the provider lifecycle rule."))}</p>`);
+	frm._retention_rule_details = null;
+	frm._retention_rule_load_failed = false;
 	render_rule_overview(frm);
+	load_rule_details(frm);
 }
 
-async function render_rule_overview(frm) {
+function render_rule_overview(frm) {
 	const wrapper = frm.get_field("retention_rule_overview").$wrapper;
+	const can_edit = frm.has_perm("write");
+	const editing = Boolean(frm._retention_rules_editing && can_edit);
+	frm.toggle_display("classification_rules_section", editing);
+	frm.toggle_display(["enable_auto_classification", "default_retention_policy", "allow_manual_retention_override", "retention_rules", "classification_warning"], editing);
+	const details = frm._retention_rule_details;
+	const cells = values => values.map(value => `<td>${escape_html(value ?? "")}</td>`).join("");
+	const body = (editing ? [] : (details?.configured_rules || [])).map(rule => `<tr>${cells([
+		Number(rule.enabled) ? __("Enabled") : __("Disabled"),
+		__(rule.rule_name),
+		[rule.reference_doctype ? __(rule.reference_doctype) : null, rule.reference_field, rule.mime_type, rule.file_extension].filter(Boolean).join(" / "),
+		rule.retention_policy,
+	])}</tr>`);
+	for (const rule of details?.business_rules || []) {
+		body.push(`<tr>${cells([__("Read Only"), __(rule.rule_name),
+			`${__(rule.reference_doctype)} · ${__(rule.condition)}`, rule.retention_policy])}</tr>`);
+	}
+	const note = editing
+		? __("Edit configured rules below. App-managed conditions are read-only. Use Save to apply changes.")
+		: __("Saved rules and app-managed conditions.");
+	const dirty = !editing && frm.is_dirty()
+		? `<p class="text-muted">${escape_html(__("Saved rules are shown. Save your changes to apply them."))}</p>` : "";
+	const rows = body.length ? `<div class="object-storage-rule-table" tabindex="0" role="region" aria-label="${escape_html(__("Retention Rules"))}">
+		<table class="table table-bordered table-sm"><thead><tr>${["Status", "Rule Name", "Condition", "Retention Policy"].map(label => `<th scope="col">${escape_html(__(label))}</th>`).join("")}</tr></thead>
+		<tbody>${body.join("")}</tbody></table></div>` : "";
+	const loading = !details
+		? `<p class="text-muted" role="status">${escape_html(frm._retention_rule_load_failed ? __("Could not load rule details. Refresh to try again.") : __("Loading retention rules…"))}</p>` : "";
+	const empty = details && !editing && !body.length ? `<p class="text-muted">${escape_html(__("No retention rules configured."))}</p>` : "";
+	wrapper.html(`<div class="object-storage-rules-header">
+		<div class="object-storage-heading">${escape_html(__("Retention Rules"))}</div>
+		${can_edit ? `<button class="btn btn-default btn-sm" data-rules-edit aria-expanded="${editing}">${escape_html(editing ? __("Done") : __("Edit"))}</button>` : ""}
+		</div><p class="text-muted">${escape_html(note)}</p>${dirty}${loading}${empty}${rows}
+		${details?.undocumented_resolvers?.length ? `<p class="text-muted">${escape_html(__("Other app-managed conditions: {0}", [details.undocumented_resolvers.join(", ")]))}</p>` : ""}`);
+	wrapper.find("[data-rules-edit]").on("click", () => {
+		frm._retention_rules_editing = !editing;
+		render_rule_overview(frm);
+		wrapper.find("[data-rules-edit]").trigger("focus");
+	});
+}
+
+async function load_rule_details(frm) {
 	const target = frm.get_field("storage_exceptions_html").$wrapper;
 	const request = (frm._retention_rules_request || 0) + 1;
 	frm._retention_rules_request = request;
-	wrapper.empty().append($("<div>", { class: "text-muted", text: __("Loading retention rules…") }));
+	target.empty();
 	try {
 		const { message } = await frappe.call({
 			method: "erpnext_s3_integration.object_storage.classification.get_rule_details",
 			type: "GET",
 		});
 		if (frm._retention_rules_request !== request) return;
-		const cells = (values) => values.map(value => `<td>${escape_html(value ?? "")}</td>`).join("");
-		const body = (message.configured_rules || []).map(rule => `<tr>${cells([
-			Number(rule.enabled) ? __("Enabled") : __("Disabled"),
-			__(rule.rule_name), __(rule.scope),
-			[rule.reference_doctype ? __(rule.reference_doctype) : null, rule.reference_field, rule.mime_type, rule.file_extension].filter(Boolean).join(" / "),
-			rule.priority, rule.retention_policy,
-		])}</tr>`);
-		for (const rule of message.business_rules) {
-			body.push(`<tr>${cells([__("Read Only"), __(rule.rule_name), __("Business Condition"),
-				`${__(rule.reference_doctype)} · ${__(rule.condition)}`, "—", rule.retention_policy])}</tr>`);
-		}
-		wrapper.html(`<div class="object-storage-subsection">
-			<div class="object-storage-heading">${escape_html(__("Retention Rules"))}</div>
-			<p class="text-muted">${escape_html(__("Saved rules and app-managed conditions. Edit configured rules below and save to update this list."))}</p>
-			<div class="object-storage-rule-table"><table class="table table-bordered table-sm">
-				<thead><tr>${["Status", "Rule Name", "Scope", "Condition", "Priority", "Retention Policy"].map(label => `<th scope="col">${escape_html(__(label))}</th>`).join("")}</tr></thead>
-				<tbody>${body.join("")}</tbody>
-			</table></div>
-			${message.undocumented_resolvers.length ? `<p class="text-muted">${escape_html(__("Other app-managed conditions: {0}", [message.undocumented_resolvers.join(", ")]))}</p>` : ""}
-		</div>`);
+		frm._retention_rule_details = message;
+		render_rule_overview(frm);
+		const cells = values => values.map(value => `<td>${escape_html(value ?? "")}</td>`).join("");
 		const targetLabel = value => value === "LOCAL_TEMPORARY" ? __("Local Temporary") : __("Local Filesystem");
-		target.html(`<details><summary>${escape_html(__("Storage Exceptions"))}</summary>
+		target.html(`<details><summary>${escape_html(__("Storage Exceptions"))} (${message.storage_exceptions.length})</summary>
 			<p class="text-muted">${escape_html(__("These files remain local for native Frappe processing."))}</p>
 			<table class="table table-bordered table-sm"><thead><tr><th scope="col">${escape_html(__("DocType"))}</th><th scope="col">${escape_html(__("Storage Target"))}</th></tr></thead>
 			<tbody>${message.storage_exceptions.map(row => `<tr>${cells([__(row.doctype), targetLabel(row.storage_target)])}</tr>`).join("")}</tbody></table>
@@ -411,47 +454,49 @@ async function render_rule_overview(frm) {
 			<p>permanent-hot → unclassified → archive-keep → archive-delete</p></details>`);
 	} catch (error) {
 		if (frm._retention_rules_request !== request) return;
-		wrapper.empty().append($("<div>", { class: "text-muted", text: __("Could not load rule details. Refresh to try again.") }));
+		frm._retention_rule_details = null;
+		frm._retention_rule_load_failed = true;
+		render_rule_overview(frm);
 		target.empty();
 	}
 }
 
-function render_attachment_policy(frm) {
-	render_classification(frm);
-	render_attachment_lifecycle(frm);
-}
-
-function verified_lifecycle_check(frm, code) {
-	const details = frm.__object_storage_assistant?.attachment_lifecycle;
-	if (!details || details.profile !== frm.doc.attachment_storage_profile) return null;
-	return (details.checks || []).find((check) => check.code === code && check.status === "Passed") || null;
-}
-
-function attachment_lifecycle_summary(frm) {
-	return verified_lifecycle_check(frm, "LIFECYCLE")?.actual || __("Not Verified");
+function attachment_lifecycle_state(frm) {
+	const snapshot = frm.__object_storage_assistant?.attachment_lifecycle;
+	if (!frm.doc.attachment_storage_profile) return { state: "Not Configured", checks: [] };
+	if (frm._saved_attachment_profile !== frm.doc.attachment_storage_profile) return { state: "Verification Required", checks: [] };
+	if (frm._attachment_lifecycle_loading) return { state: "Checking…", checks: [] };
+	if (frm._attachment_lifecycle_load_failed) return { state: "Needs Attention", checks: [] };
+	return snapshot?.profile === frm.doc.attachment_storage_profile
+		? snapshot : { state: "Not Verified", checks: [] };
 }
 
 function render_attachment_lifecycle(frm) {
-	const snapshot = frm.__object_storage_assistant?.attachment_lifecycle;
-	const current = Boolean(snapshot && snapshot.profile === frm.doc.attachment_storage_profile);
-	const checks = current ? (snapshot.checks || []) : [];
-	const delete_rule = verified_lifecycle_check(frm, "LIFECYCLE");
-	const keep_rule = verified_lifecycle_check(frm, "LIFECYCLE_KEEP");
-	const problem = checks.some((item) => item.status !== "Passed");
-	const checked_at = current && snapshot.checked_at ? snapshot.checked_at : null;
-	const state = checked_at
-		? (problem || !delete_rule || !keep_rule ? __("Needs Attention") : __("Passed"))
-		: __("Not Verified");
-	const summary = (check) => check?.actual || __("Not Verified");
+	const snapshot = attachment_lifecycle_state(frm);
+	const labels = {
+		"Checking…": __("Checking…"),
+		"Not Configured": __("Not Configured"),
+		"Not Verified": __("Not Verified"),
+		"Verification Required": __("Verification Required"),
+		"Needs Attention": __("Needs Attention"),
+		"Optional": __("Optional"),
+		"Verified": __("Verified"),
+	};
+	const state = labels[snapshot.state] || __("Not Verified");
+	const summary = code => {
+		if (snapshot.state === "Verification Required") return state;
+		const check = (snapshot.checks || []).find(item => item.code === code);
+		return check?.status === "Passed" && check.actual ? check.actual : state;
+	};
+	const checked_at = snapshot.checked_at ? frappe.datetime.str_to_user(snapshot.checked_at) : "";
+	const indicator = snapshot.state === "Verified" ? "green" : snapshot.state === "Needs Attention" ? "orange" : "gray";
 	frm.get_field("attachment_lifecycle_intro").$wrapper.html(`
-		<div class="object-storage-subsection">
-			<div class="object-storage-heading">${escape_html(__("Long-term Attachment Storage"))}</div>
-			<table class="table table-bordered table-sm object-storage-policy-table"><tbody>
-				<tr><td><strong>archive-delete</strong></td><td>${escape_html(summary(delete_rule))}</td></tr>
-				<tr><td><strong>archive-keep</strong></td><td>${escape_html(summary(keep_rule))}</td></tr>
-			</tbody></table>
-			<div class="text-muted">${escape_html(state)}${checked_at ? ` · ${escape_html(checked_at)}` : ""}</div>
-		</div>`);
+		<div class="object-storage-lifecycle-status" role="status"><span class="indicator-pill ${indicator}">${escape_html(state)}</span>
+			${checked_at ? `<span class="text-muted">${escape_html(__("Last checked: {0}", [checked_at]))}</span>` : ""}</div>
+		<table class="table table-bordered table-sm object-storage-policy-table"><thead><tr><th scope="col">${escape_html(__("Retention Policy"))}</th><th scope="col">${escape_html(__("Verified Lifecycle"))}</th></tr></thead><tbody>
+			<tr><th scope="row">archive-delete</th><td>${escape_html(summary("LIFECYCLE"))}</td></tr>
+			<tr><th scope="row">archive-keep</th><td>${escape_html(summary("LIFECYCLE_KEEP"))}</td></tr>
+		</tbody></table>`);
 	const wrapper = frm.get_field("attachment_lifecycle_actions_html").$wrapper;
 	if (!frm.doc.attachment_storage_profile) {
 		wrapper.html(`<div class="text-muted">${escape_html(__("Configure attachment storage before checking the OSS lifecycle rule."))}</div>`);
@@ -505,7 +550,6 @@ async function render_backup_capacity(frm) {
 		<div class="object-storage-subsection small">
 			<div>${escape_html(__("Local backup groups: {0} — controlled by System Settings", [local_limit]))}</div>
 			<div>${escape_html(__("OSS successful daily restore points: {0}", [restore_points]))}</div>
-			<div>${escape_html(__("Includes database and site configuration"))}</div>
 			<a href="/app/system-settings">${escape_html(__("Open System Settings"))}</a>
 		</div>${message.message ? `<div class="text-${indicator} small">${escape_html(message.message)}</div>` : ""}`);
 	} catch (error) {
@@ -515,15 +559,14 @@ async function render_backup_capacity(frm) {
 
 function render_restore_help(frm) {
 	frm.get_field("restore_help").$wrapper.html(`<div class="object-storage-subsection">
-		<div class="object-storage-heading">${escape_html(__("Archive Restore"))}</div>
 		<div>${escape_html(__("When a user opens an archived attachment, Frappe shows a Restore button instead of a download error. The request is permission-checked, polled every 15 minutes, and the user is notified when the temporary readable copy is ready."))}</div>
 		<div class="text-muted">${escape_html(__("Ordinary Standard and IA attachments download immediately. Backup recovery remains a System Manager runbook."))}</div>
 	</div>`);
 }
 
 async function verify_and_enable(frm, purpose, profile_name) {
+	if (frm.is_dirty()) await frm.save();
 	try {
-		if (frm.is_dirty()) await frm.save();
 		const { message } = await frappe.call({
 			method: settings_method("verify_and_enable_profile"),
 			type: "POST",
@@ -572,6 +615,7 @@ function show_enable_failure(result) {
 }
 
 async function verify_bucket(frm, profile_name) {
+	if (!require_saved_settings(frm)) return;
 	const { message } = await frappe.call({
 		method: "erpnext_s3_integration.object_storage.bucket_setup.verify_bucket_configuration",
 		type: "POST",
@@ -644,6 +688,7 @@ async function run_health_check(frm) {
 }
 
 async function run_backup_now(frm) {
+	if (!require_saved_settings(frm)) return;
 	const { message } = await frappe.call({
 		method: "erpnext_s3_integration.backup_hooks.run_backup_now",
 		type: "POST",
@@ -655,9 +700,11 @@ async function run_backup_now(frm) {
 }
 
 function apply_recommended_plan(frm) {
+	if (!require_saved_settings(frm)) return;
 	frappe.confirm(
 		__("Apply the recommended attachment lifecycle and backup retention settings? This will update the current configuration."),
 		async () => {
+			if (!require_saved_settings(frm)) return;
 			await frappe.call({ method: settings_method("apply_recommended_storage_plan"), type: "POST", freeze: true, freeze_message: __("Applying recommended settings...") });
 			frappe.show_alert({ message: __("Recommended attachment lifecycle and 30 backup restore points were applied."), indicator: "green" });
 			await frm.reload_doc();
@@ -665,8 +712,10 @@ function apply_recommended_plan(frm) {
 	);
 }
 
-function preview_classification() {
+function preview_classification(frm) {
+	if (!require_saved_settings(frm)) return;
 	frappe.prompt([{ fieldname: "file_name", fieldtype: "Link", options: "File", label: __("File"), reqd: 1 }], (values) => {
+		if (!require_saved_settings(frm)) return;
 		frappe.call({
 			method: "erpnext_s3_integration.object_storage.classification.preview_classification",
 			type: "GET",
@@ -707,12 +756,26 @@ function classification_preview_html(message) {
 	).join("")}</tbody></table><p class="text-muted">${escape_html(__("Expected policy is calculated from current rules, including for eligible files not yet in object storage. Applied policy is the last recorded successful tagging result, not a live OSS check."))}</p>`;
 }
 
-function recalculate_classification() {
-	frappe.call({
-		method: "erpnext_s3_integration.object_storage.classification.enqueue_recalculate_classification",
-		type: "POST",
-		callback: ({ message }) => frappe.msgprint(__("Queued classification for {0} object-backed Files.", [message.queued])),
-	});
+function require_saved_settings(frm) {
+	if (!frm.is_dirty()) return true;
+	frappe.msgprint(__("Save your settings before running this action."));
+	return false;
+}
+
+function recalculate_classification(frm) {
+	if (!require_saved_settings(frm)) return;
+	frappe.confirm(
+		__("Apply the saved retention rules to existing object-backed attachments? Changing to archive-delete may make objects eligible for expiration under the current OSS lifecycle."),
+		() => {
+			if (!require_saved_settings(frm)) return;
+			frappe.call({
+				method: "erpnext_s3_integration.object_storage.classification.enqueue_recalculate_classification",
+				type: "POST",
+				freeze: true,
+				callback: ({ message }) => frappe.msgprint(__("Queued classification for {0} object-backed Files.", [message.queued])),
+			});
+		}
+	);
 }
 
 function status_surface(title, status, detail, indicator) {
@@ -727,12 +790,6 @@ async function profile_values(profile_name) {
 	if (!profile_name) return null;
 	const { message } = await frappe.db.get_value("Object Storage Profile", profile_name, ["bucket", "environment", "use_internal_endpoint", "last_bucket_verified_at"]);
 	return message;
-}
-
-function expand_section(frm, fieldname) {
-	const field = frm.get_field(fieldname);
-	if (field?.collapse) field.collapse(false);
-	field?.$wrapper?.get(0)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function open_form_tab(frm, fieldname) {

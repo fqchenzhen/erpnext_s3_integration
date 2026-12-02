@@ -848,13 +848,6 @@ msgstr ""
 msgid "ERPNext S3 Integration"
 msgstr ""
 
-#. Label of the classification_rules_section (Section Break) field in DocType
-#. 'Object Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:222
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Edit Classification Rules"
-msgstr ""
-
 #. Label of the email_notifications (Check) field in DocType 'Object Storage
 #. Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
@@ -1264,10 +1257,6 @@ msgstr ""
 
 #: erpnext_s3_integration/backup_hooks.py:606
 msgid "Local free space is less than twice the latest database backup size."
-msgstr ""
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:252
-msgid "Long-term Attachment Storage"
 msgstr ""
 
 #. Option for the 'Scope' (Select) field in DocType 'Object Storage Retention
@@ -2554,9 +2543,6 @@ msgstr ""
 msgid "Business Condition"
 msgstr ""
 
-msgid "Saved rules and app-managed conditions. Edit configured rules below and save to update this list."
-msgstr ""
-
 msgid "Other app-managed conditions: {0}"
 msgstr ""
 
@@ -2677,9 +2663,6 @@ msgstr ""
 msgid "Expense Claim archive"
 msgstr ""
 
-msgid "Storage Policy Details"
-msgstr ""
-
 msgid "Current Storage"
 msgstr ""
 
@@ -2702,4 +2685,58 @@ msgid "Object Tag Status"
 msgstr ""
 
 msgid "Pending"
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "Could not load setup status. Refresh to try again."
+msgstr ""
+
+msgid "Archive and retain"
+msgstr ""
+
+msgid "Archive and expire"
+msgstr ""
+
+msgid "Edit configured rules below. App-managed conditions are read-only. Use Save to apply changes."
+msgstr ""
+
+msgid "Saved rules and app-managed conditions."
+msgstr ""
+
+msgid "Saved rules are shown. Save your changes to apply them."
+msgstr ""
+
+msgid "No retention rules configured."
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Verification Required"
+msgstr ""
+
+msgid "Optional"
+msgstr ""
+
+msgid "Verified"
+msgstr ""
+
+msgid "Configured Rules"
+msgstr ""
+
+msgid "Verified Lifecycle"
+msgstr ""
+
+msgid "Save your settings before running this action."
+msgstr ""
+
+msgid "Apply the saved retention rules to existing object-backed attachments? Changing to archive-delete may make objects eligible for expiration under the current OSS lifecycle."
+msgstr ""
+
+msgid "Unclassified objects are not automatically archived. Review rules, preview results, and recalculate existing objects before enabling the provider lifecycle rule."
 msgstr ""

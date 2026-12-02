@@ -848,13 +848,6 @@ msgstr ""
 msgid "ERPNext S3 Integration"
 msgstr ""
 
-#. Label of the classification_rules_section (Section Break) field in DocType
-#. 'Object Storage Settings'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:222
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
-msgid "Edit Classification Rules"
-msgstr "编辑分类规则"
-
 #. Label of the email_notifications (Check) field in DocType 'Object Storage
 #. Settings'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.json
@@ -1265,10 +1258,6 @@ msgstr "本地目录备份只包含仍保存在服务器上的文件，不会重
 #: erpnext_s3_integration/backup_hooks.py:606
 msgid "Local free space is less than twice the latest database backup size."
 msgstr ""
-
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.js:252
-msgid "Long-term Attachment Storage"
-msgstr "附件长期存储"
 
 #. Option for the 'Scope' (Select) field in DocType 'Object Storage Retention
 #. Rule'
@@ -2657,9 +2646,6 @@ msgstr "正在加载保留规则…"
 msgid "Business Condition"
 msgstr "业务条件"
 
-msgid "Saved rules and app-managed conditions. Edit configured rules below and save to update this list."
-msgstr "此处展示已保存规则及应用管理的条件。请在下方编辑普通规则，保存后更新列表。"
-
 msgid "Other app-managed conditions: {0}"
 msgstr "其他由应用管理的条件：{0}"
 
@@ -2780,9 +2766,6 @@ msgstr "质量检验单归档"
 msgid "Expense Claim archive"
 msgstr "费用报销单归档"
 
-msgid "Storage Policy Details"
-msgstr "存储策略说明"
-
 msgid "Current Storage"
 msgstr "当前存储"
 
@@ -2806,3 +2789,57 @@ msgstr "对象标签状态"
 
 msgid "Pending"
 msgstr "待处理"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Could not load setup status. Refresh to try again."
+msgstr "无法加载设置状态，请刷新后重试。"
+
+msgid "Archive and retain"
+msgstr "归档并长期保留"
+
+msgid "Archive and expire"
+msgstr "归档并按期过期"
+
+msgid "Edit configured rules below. App-managed conditions are read-only. Use Save to apply changes."
+msgstr "在下方编辑配置规则。应用管理的条件为只读。点击保存使变更生效。"
+
+msgid "Saved rules and app-managed conditions."
+msgstr "已保存的规则及应用管理的条件。"
+
+msgid "Saved rules are shown. Save your changes to apply them."
+msgstr "当前显示已保存的规则。请保存变更后生效。"
+
+msgid "No retention rules configured."
+msgstr "尚未配置保留规则。"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Verification Required"
+msgstr "需要重新核验"
+
+msgid "Optional"
+msgstr "可选"
+
+msgid "Verified"
+msgstr "已核验"
+
+msgid "Configured Rules"
+msgstr "可配置规则"
+
+msgid "Verified Lifecycle"
+msgstr "已核验的生命周期"
+
+msgid "Save your settings before running this action."
+msgstr "请先保存设置再执行此操作。"
+
+msgid "Apply the saved retention rules to existing object-backed attachments? Changing to archive-delete may make objects eligible for expiration under the current OSS lifecycle."
+msgstr "将已保存的保留规则应用到现有对象存储附件？改为 archive-delete 可能使对象符合当前 OSS 生命周期的过期条件。"
+
+msgid "Unclassified objects are not automatically archived. Review rules, preview results, and recalculate existing objects before enabling the provider lifecycle rule."
+msgstr "未分类对象不会自动归档。启用存储服务商的生命周期规则前，请检查规则、预览结果并重新分类现有对象。"

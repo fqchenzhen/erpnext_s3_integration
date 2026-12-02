@@ -7,16 +7,18 @@ from erpnext_s3_integration.erpnext_s3_integration.doctype.object_storage_settin
 	_profile_blockers,
 )
 from erpnext_s3_integration.object_storage.bucket_setup import (
+	attachment_lifecycle_ready,
 	bucket_verification_fingerprint,
 	build_bucket_setup_plan,
 )
 
 
 def build_setup_assistant(settings) -> dict:
+	verification = _attachment_lifecycle_verification(settings)
 	features = [
 		_profile_feature(settings, "Attachments"),
 		_profile_feature(settings, "Backups"),
-		_attachment_archive(settings),
+		_attachment_archive(settings, verification),
 		_archive_restore(settings),
 	]
 	completed = sum(feature["status"] in {"Available", "Enabled"} for feature in features)
@@ -26,7 +28,7 @@ def build_setup_assistant(settings) -> dict:
 		"total": len(features),
 		"next_action": next((feature["action"] for feature in features if feature.get("action")), None),
 		"status": "Available" if completed == len(features) else "Needs Attention",
-		"attachment_lifecycle": _attachment_lifecycle_verification(settings),
+		"attachment_lifecycle": verification,
 	}
 
 
@@ -35,20 +37,25 @@ def _attachment_lifecycle_verification(settings) -> dict | None:
 	if not settings.attachment_storage_profile:
 		return None
 	profile = _profile(settings.attachment_storage_profile, "Attachments")
-	if not profile or profile.provider != "Alibaba Cloud OSS":
+	if not profile:
 		return None
+	if profile.provider != "Alibaba Cloud OSS":
+		return {"profile": profile.name, "state": "Optional", "checked_at": None, "checks": []}
 	current = profile.get("last_bucket_verification_fingerprint") == bucket_verification_fingerprint(
 		profile, settings
 	)
-	return {
-		"profile": profile.name,
-		"checked_at": (
-			str(profile.get("last_bucket_verified_at"))
-			if current and profile.get("last_bucket_verified_at")
-			else None
-		),
-		"checks": _verification_checks(profile) if current else [],
-	}
+	last_checked = profile.get("last_bucket_verified_at")
+	checked_at = str(last_checked).split(".", 1)[0] if current and last_checked else None
+	checks = _verification_checks(profile) if current else []
+	if not checked_at:
+		state = "Verification Required" if last_checked else "Not Verified"
+	elif not attachment_lifecycle_ready(checks):
+		state = "Needs Attention"
+	elif not settings.get("attachment_lifecycle_reviewed"):
+		state = "Verification Required"
+	else:
+		state = "Verified"
+	return {"profile": profile.name, "state": state, "checked_at": checked_at, "checks": checks}
 
 
 def _profile_feature(settings, purpose: str) -> dict:
@@ -132,7 +139,7 @@ def _profile_feature(settings, purpose: str) -> dict:
 	)
 
 
-def _attachment_archive(settings) -> dict:
+def _attachment_archive(settings, verification=None) -> dict:
 	profile = _profile(settings.attachment_storage_profile, "Attachments")
 	if not settings.enable_attachment_storage or not profile:
 		return _feature(
@@ -154,21 +161,13 @@ def _attachment_archive(settings) -> dict:
 			profile,
 		)
 
-	current = profile.get("last_bucket_verification_fingerprint") == bucket_verification_fingerprint(
-		profile, settings
-	)
-	checks = _verification_checks(profile) if current else []
+	verification = verification or _attachment_lifecycle_verification(settings) or {}
+	checks = verification.get("checks", [])
 	lifecycle = next((item for item in checks if item.get("code") == "LIFECYCLE"), None)
 	keep = next((item for item in checks if item.get("code") == "LIFECYCLE_KEEP"), None)
 	dangerous = next((item for item in checks if item.get("code") in {"LIFECYCLE_SCOPE", "LIFECYCLE_TRANSITIONS", "LIFECYCLE_READ_FAILED"}), None)
 	configured_summary = build_bucket_setup_plan(profile, settings)["summary"]
-	if (
-		settings.attachment_lifecycle_reviewed
-		and lifecycle
-		and lifecycle.get("status") == "Passed"
-		and keep and keep.get("status") == "Passed"
-		and not dangerous
-	):
+	if verification.get("state") == "Verified":
 		verified_summary = "; ".join(
 			item.get("actual") or _("Unknown") for item in (lifecycle, keep)
 		)

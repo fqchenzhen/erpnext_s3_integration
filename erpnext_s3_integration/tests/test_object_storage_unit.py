@@ -957,6 +957,7 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 		self.assertEqual(snapshot["profile"], "Attachments")
 		self.assertEqual(snapshot["checks"][0]["actual"], "30d IA → 90d Archive → 730d Delete")
 		self.assertEqual(snapshot["checked_at"], "2026-11-01 10:00:00")
+		self.assertEqual(snapshot["state"], "Verification Required")
 		from erpnext_s3_integration.object_storage.setup_assistant import _attachment_archive
 
 		settings.update({
@@ -969,6 +970,13 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 		})
 		feature = _attachment_archive(settings)
 		self.assertEqual(feature["status"], "Available")
+		self.assertEqual(_attachment_lifecycle_verification(settings)["state"], "Verified")
+		checks = json.loads(profile.last_bucket_verification_details)
+		checks.append({"code": "LIFECYCLE_SCOPE", "status": "Warning"})
+		profile.last_bucket_verification_details = json.dumps(checks)
+		self.assertEqual(_attachment_lifecycle_verification(settings)["state"], "Needs Attention")
+		self.assertEqual(_attachment_archive(settings)["status"], "Needs Attention")
+		profile.last_bucket_verification_details = json.dumps(checks[:2])
 		self.assertIn("730d Delete", feature["summary"])
 		self.assertNotIn("365d Delete", feature["summary"])
 
@@ -977,6 +985,7 @@ class TestSetupAssistantLifecycle(UnitTestCase):
 		stale = _attachment_lifecycle_verification(settings)
 		self.assertIsNone(stale["checked_at"])
 		self.assertEqual(stale["checks"], [])
+		self.assertEqual(stale["state"], "Verification Required")
 
 
 class TestBucketSetup(UnitTestCase):
