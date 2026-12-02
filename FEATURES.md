@@ -26,8 +26,10 @@
 
 - Precedence: manual File override, DocType + field, DocType, MIME/extension, default.
 - Policies, highest to lowest shared-object protection: `permanent-hot`, `unclassified`, `archive-keep`, `archive-delete`.
-- Category is independent of retention; explicit online files remain Standard, unknown files remain safely online.
-- Tags: retention, category, application, environment, and site.
+- Explicit online files remain Standard; unknown files remain safely online.
+- Attachment tags: retention, application, environment, and site. Backup tags stay independent.
+- Unified saved Retention Rules overview, native editable grid, optional app defaults and read-only dynamic conditions.
+- Preview explains base rule, effective shared policy, storage target and last applied tag status; local storage exceptions remain visible.
 - No automatic provider lifecycle, ACL, versioning, or bucket-policy mutation.
 
 ## Attachment long-term cold storage

@@ -6,6 +6,7 @@ import frappe
 from frappe.utils import now_datetime
 
 from erpnext_s3_integration.object_storage.service import ObjectStorageService
+from erpnext_s3_integration.storage_policy import StorageTarget, get_storage_target, storage_exceptions
 
 # Shared objects keep the highest protection against archival.
 RETENTION_RANK = {
@@ -20,8 +21,10 @@ SCOPE_RANK = {"DocType and Field": 0, "DocType": 1, "MIME Type": 2, "File Extens
 @dataclass(frozen=True)
 class Classification:
 	policy: str
-	category: str
 	source: str
+	base_policy: str | None = None
+	base_source: str | None = None
+	resolver: str | None = None
 
 
 def enqueue_file_classification(file_doc, method=None) -> None:
@@ -109,7 +112,6 @@ def tag_file_object(file_name: str, attempt: int = 0, *, raise_on_error: bool = 
 	effective = choose_hottest(classifications)
 	tags = {
 		"retention": effective.policy,
-		"category": _safe_tag_value(effective.category),
 		"application": "erpnext",
 		"environment": _safe_tag_value(profile.environment.lower()),
 		"site": _safe_tag_value(frappe.local.site),
@@ -118,15 +120,13 @@ def tag_file_object(file_name: str, attempt: int = 0, *, raise_on_error: bool = 
 		ObjectStorageService(file_doc.object_storage_profile).backend.put_tags(
 			file_doc.object_storage_key, tags
 		)
-		for ref in refs:
-			classification = classify_file(ref, settings.retention_rules, default_policy)
+		for ref, classification in zip(refs, classifications, strict=True):
 			frappe.db.set_value(
 				"File",
 				ref.name,
 				{
 					"effective_retention_policy": effective.policy,
-					"retention_category": classification.category,
-					"retention_source": classification.source,
+					"retention_source": classification.source[:140],
 					"object_tag_status": "Passed",
 					"object_tag_error": None,
 					"object_tagged_at": now_datetime(),
@@ -157,23 +157,25 @@ def tag_file_object(file_name: str, attempt: int = 0, *, raise_on_error: bool = 
 
 def classify_file(file_doc, rules, default_policy: str = "unclassified") -> Classification:
 	if file_doc.get("retention_override"):
-		base = Classification(file_doc.retention_override, "manual", "Manual File Override")
+		base = Classification(file_doc.retention_override, "Manual File Override")
 	else:
-		base = Classification(default_policy or "unclassified", "unclassified", "Default")
+		base = Classification(default_policy or "unclassified", "Default")
 		for rule in sorted(
 			(rule for rule in rules if rule.enabled),
 			key=lambda rule: (SCOPE_RANK.get(rule.scope, 99), rule.priority),
 		):
 			if _matches(file_doc, rule):
-				base = Classification(rule.retention_policy, rule.category or "general", rule.scope)
+				base = Classification(rule.retention_policy, rule.rule_name or rule.scope)
 				break
 
+	original = base
 	for method in frappe.get_hooks("object_storage_retention_resolvers", []):
 		policy = frappe.get_attr(method)(file_doc)
 		if policy:
 			if policy not in RETENTION_RANK:
 				frappe.throw(f"Invalid storage retention policy from {method}: {policy}")
-			base = choose_hottest([base, Classification(policy, base.category, "Business Retention Hook")])
+			if RETENTION_RANK[policy] > RETENTION_RANK[base.policy]:
+				base = Classification(policy, method, original.policy, original.source, method)
 	return base
 
 
@@ -199,6 +201,53 @@ def refresh_document_retention(doctype: str, name: str, protecting: bool = False
 		if frappe.db.get_value("File", file_doc.name, "object_tag_status") != "Passed":
 			failed += 1
 	return {"objects": len(seen), "failed": failed}
+
+
+def _business_rule_descriptions() -> list[dict]:
+	"""Read-only metadata; runtime protection still comes from the resolver."""
+	resolvers = set(frappe.get_hooks("object_storage_retention_resolvers", []))
+	rows = []
+	for method in frappe.get_hooks("object_storage_retention_rule_descriptions", []):
+		for row in frappe.get_attr(method)():
+			if (
+				row.get("resolver") in resolvers
+				and row.get("retention_policy") in RETENTION_RANK
+				and all(row.get(key) for key in ("rule_name", "reference_doctype", "condition"))
+			):
+				rows.append({
+					"resolver": row["resolver"],
+					"rule_name": row["rule_name"],
+					"reference_doctype": row["reference_doctype"],
+					"condition": row["condition"],
+					"retention_policy": row["retention_policy"],
+				})
+	return rows
+
+
+@frappe.whitelist(methods=["GET"])
+def get_rule_details() -> dict:
+	_require_storage_manager()
+	rows = _business_rule_descriptions()
+	described = {row["resolver"] for row in rows}
+	settings = frappe.get_single("Object Storage Settings")
+	return {
+		"configured_rules": [
+			{
+				field: rule.get(field)
+				for field in (
+					"enabled", "rule_name", "scope", "priority", "reference_doctype",
+					"reference_field", "mime_type", "file_extension", "retention_policy",
+				)
+			}
+			for rule in settings.retention_rules
+		],
+		"business_rules": rows,
+		"undocumented_resolvers": [
+			method for method in frappe.get_hooks("object_storage_retention_resolvers", [])
+			if method not in described
+		],
+		"storage_exceptions": storage_exceptions(),
+	}
 
 
 def get_default_retention_policy(settings, purpose: str | None = None) -> str:
@@ -237,15 +286,30 @@ def preview_classification(file_name: str) -> dict:
 	_require_storage_manager()
 	file_doc = frappe.get_doc("File", file_name)
 	file_doc.check_permission("read")
+	target = get_storage_target(file_doc)
+	result = {
+		"storage_target": target.value,
+		"reference_doctype": file_doc.attached_to_doctype,
+		"applied_policy": file_doc.get("effective_retention_policy"),
+		"tag_status": file_doc.get("object_tag_status"),
+		"tagged_at": file_doc.get("object_tagged_at"),
+		"object_backed": bool(file_doc.get("object_storage_key")),
+		"file": None,
+		"object": None,
+		"shared_references": 0,
+	}
+	if target != StorageTarget.OBJECT_STORAGE:
+		return result
 	settings = frappe.get_single("Object Storage Settings")
 	classification = classify_file(file_doc, settings.retention_rules, "unclassified")
 	shared = _shared_classifications(file_doc, settings)
 	effective = choose_hottest(shared)
-	return {
+	result.update({
 		"file": _classification_dict(classification),
-		"object": _classification_dict(effective),
-		"shared_references": len(shared),
-	}
+		"object": {"policy": effective.policy},
+		"shared_references": len(shared) if result["object_backed"] else 0,
+	})
+	return result
 
 
 @frappe.whitelist(methods=["POST"])
@@ -297,10 +361,20 @@ def _shared_classifications(file_doc, settings) -> list[Classification]:
 
 
 def _classification_dict(classification: Classification) -> dict:
+	source = classification.source
+	condition = None
+	if classification.resolver:
+		for row in _business_rule_descriptions():
+			if row["resolver"] == classification.resolver:
+				source = row["rule_name"]
+				condition = row["condition"]
+				break
 	return {
 		"policy": classification.policy,
-		"category": classification.category,
-		"source": classification.source,
+		"source": source,
+		"condition": condition,
+		"base_policy": classification.base_policy or classification.policy,
+		"base_source": classification.base_source or classification.source,
 	}
 
 

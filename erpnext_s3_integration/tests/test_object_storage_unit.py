@@ -801,9 +801,9 @@ class TestClassification(UnitTestCase):
 
 	def test_shared_object_uses_hottest_classification(self):
 		classifications = [
-			Classification("archive-delete", "archive", "DocType"),
-			Classification("permanent-hot", "legal", "Manual File Override"),
-			Classification("permanent-hot", "document", "MIME Type"),
+			Classification("archive-delete", "DocType"),
+			Classification("permanent-hot", "Manual File Override"),
+			Classification("permanent-hot", "MIME Type"),
 		]
 		self.assertEqual(choose_hottest(classifications).policy, "permanent-hot")
 
@@ -815,7 +815,7 @@ class TestClassification(UnitTestCase):
 
 def _rule(scope, policy, priority=100, **values):
 	return frappe._dict(
-		enabled=1, scope=scope, retention_policy=policy, category="test", priority=priority, **values
+		enabled=1, scope=scope, retention_policy=policy, priority=priority, **values
 	)
 
 
@@ -1750,12 +1750,12 @@ class TestBackupRetention(UnitTestCase):
 class TestProtectedArchivePolicies(UnitTestCase):
 	def test_shared_object_protection(self):
 		self.assertEqual(choose_hottest([
-			Classification("archive-delete", "order", "DocType"),
-			Classification("archive-keep", "issue", "Hook"),
+			Classification("archive-delete", "DocType"),
+			Classification("archive-keep", "Hook"),
 		]).policy, "archive-keep")
 		self.assertEqual(choose_hottest([
-			Classification("archive-delete", "order", "DocType"),
-			Classification("unclassified", "unknown", "Default"),
+			Classification("archive-delete", "DocType"),
+			Classification("unclassified", "Default"),
 		]).policy, "unclassified")
 
 	def test_delete_expiry_is_configured_by_oss(self):
@@ -1786,7 +1786,7 @@ class TestProtectedArchivePolicies(UnitTestCase):
 		with (
 			patch(
 				"erpnext_s3_integration.object_storage.classification.frappe.get_hooks",
-				return_value=["business.order_policy"],
+				side_effect=lambda key, default: ["business.order_policy"] if key == "object_storage_retention_resolvers" else [],
 			),
 			patch(
 				"erpnext_s3_integration.object_storage.classification.frappe.get_attr",
@@ -1794,10 +1794,10 @@ class TestProtectedArchivePolicies(UnitTestCase):
 			),
 		):
 			base_rule = _rule("DocType", "archive-delete", reference_doctype="Sales Order")
-			base_rule.category = "transaction"
 			classification = classify_file(file_doc, [base_rule])
 		self.assertEqual(classification.policy, "archive-keep")
-		self.assertEqual(classification.category, "transaction")
+		self.assertEqual(classification.source, "business.order_policy")
+		self.assertEqual(classification.base_policy, "archive-delete")
 
 	def test_refresh_document_retention_failure_tolerance(self):
 		from erpnext_s3_integration.object_storage.classification import refresh_document_retention
@@ -1813,3 +1813,188 @@ class TestProtectedArchivePolicies(UnitTestCase):
 			self.assertTrue(tag.call_args.kwargs["raise_on_error"])
 			refresh_document_retention("Sales Order", "SO-1", False)
 			self.assertFalse(tag.call_args.kwargs["raise_on_error"])
+
+
+class TestUnifiedRetentionRules(UnitTestCase):
+	def test_defaults_are_merged_and_field_specific_images_remain(self):
+		from erpnext_s3_integration.object_storage.default_rules import DEFAULT_RULES
+
+		self.assertEqual(len(DEFAULT_RULES), 23)
+		self.assertEqual(sum(rule.policy == "permanent-hot" for rule in DEFAULT_RULES), 12)
+		self.assertEqual(sum(rule.policy == "archive-delete" for rule in DEFAULT_RULES), 11)
+		for doctype in ("Item", "CRM Lead", "CRM Deal", "CRM Organization"):
+			rules = [rule for rule in DEFAULT_RULES if rule.doctype == doctype]
+			self.assertEqual(len(rules), 1)
+			self.assertIsNone(rules[0].fieldname)
+		for doctype in ("User", "Employee", "Company", "Customer", "Contact"):
+			rules = [rule for rule in DEFAULT_RULES if rule.doctype == doctype]
+			self.assertEqual(len(rules), 1)
+			self.assertTrue(rules[0].fieldname)
+
+	def test_optional_app_defaults_are_editable_and_preserved_on_sync(self):
+		from erpnext_s3_integration.object_storage import default_rules
+
+		app_defaults = [
+			{"key": "app-ps", "name": "PS", "policy": "permanent-hot", "doctype": "Product Specification"},
+			{"key": "app-fs", "name": "FS", "policy": "permanent-hot", "doctype": "Forming Specification"},
+		]
+		class Rule(frappe._dict):
+			def set(self, fieldname, value):
+				self[fieldname] = value
+
+		class Settings:
+			def __init__(self):
+				self.retention_rules = []
+
+			def append(self, fieldname, values):
+				row = Rule(values)
+				self.retention_rules.append(row)
+				return row
+
+			def remove(self, row):
+				self.retention_rules.remove(row)
+
+		settings = Settings()
+		settings.append("retention_rules", {"default_rule_key": "item-main-image"})
+		custom = settings.append("retention_rules", {"rule_name": "Custom"})
+		with (
+			patch.object(frappe, "get_hooks", return_value=["app.defaults"]),
+			patch.object(frappe, "get_attr", return_value=lambda: app_defaults),
+			patch.object(default_rules, "_rule_target_exists", return_value=True),
+		):
+			self.assertTrue(default_rules.sync_default_rules(settings))
+			self.assertEqual(len(settings.retention_rules), 26)
+			self.assertNotIn("item-main-image", [r.default_rule_key for r in settings.retention_rules])
+			ps = next(r for r in settings.retention_rules if r.default_rule_key == "app-ps")
+			self.assertEqual(ps.scope, "DocType")
+			self.assertEqual(ps.retention_policy, "permanent-hot")
+			ps.enabled = 0
+			self.assertFalse(default_rules.sync_default_rules(settings))
+			self.assertEqual(ps.enabled, 0)
+			self.assertTrue(default_rules.sync_default_rules(settings, reset=True))
+			self.assertEqual(ps.enabled, 1)
+			self.assertIn(custom, settings.retention_rules)
+
+	def test_read_only_description_explains_dynamic_promotion(self):
+		from erpnext_s3_integration.object_storage import classification
+
+		resolver = "app.problem"
+		description = {
+			"resolver": resolver,
+			"rule_name": "Problem Order",
+			"reference_doctype": "Sales Order",
+			"condition": "Problem Order = Yes",
+			"retention_policy": "archive-keep",
+		}
+		hooks = {
+			"object_storage_retention_resolvers": [resolver],
+			"object_storage_retention_rule_descriptions": ["app.description"],
+		}
+		methods = {resolver: lambda file_doc: "archive-keep", "app.description": lambda: [description]}
+		file_doc = frappe._dict(attached_to_doctype="Sales Order", file_name="test.pdf")
+		rule = _rule("DocType", "archive-delete", reference_doctype="Sales Order", rule_name="Sales Order archive")
+		with (
+			patch.object(frappe, "get_hooks", side_effect=lambda key, default: hooks.get(key, default)),
+			patch.object(frappe, "get_attr", side_effect=methods.__getitem__),
+		):
+			result = classification.classify_file(file_doc, [rule])
+			details = classification._classification_dict(result)
+		self.assertEqual(details["base_policy"], "archive-delete")
+		self.assertEqual(details["base_source"], "Sales Order archive")
+		self.assertEqual(details["policy"], "archive-keep")
+		self.assertEqual(details["source"], "Problem Order")
+		self.assertEqual(details["condition"], "Problem Order = Yes")
+
+	def test_rule_overview_requires_manager_and_lists_undocumented_resolvers(self):
+		from erpnext_s3_integration.object_storage import classification
+
+		with (
+			patch.object(frappe, "session", frappe._dict(user="test@example.test")),
+			patch.object(frappe, "get_roles", return_value=["Sales User"]),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				classification.get_rule_details()
+		hooks = {"object_storage_retention_resolvers": ["app.undocumented"]}
+		with (
+			patch.object(classification, "_require_storage_manager"),
+			patch.object(frappe, "get_hooks", side_effect=lambda key, default: hooks.get(key, default)),
+			patch.object(frappe, "get_single", return_value=frappe._dict(retention_rules=[])),
+		):
+			result = classification.get_rule_details()
+		self.assertEqual(result["undocumented_resolvers"], ["app.undocumented"])
+		self.assertEqual(result["business_rules"], [])
+		self.assertEqual(len(result["storage_exceptions"]), 6)
+
+	def test_preview_checks_file_read_and_keeps_local_exception_out_of_classification(self):
+		from erpnext_s3_integration.object_storage import classification
+
+		file_doc = MagicMock()
+		file_doc.attached_to_doctype = "Prepared Report"
+		file_doc.get.side_effect = lambda key: "Prepared Report" if key == "attached_to_doctype" else None
+		with (
+			patch.object(classification, "_require_storage_manager"),
+			patch.object(frappe, "get_doc", return_value=file_doc),
+			patch.object(classification, "classify_file") as classify,
+			patch.object(classification, "ObjectStorageService") as storage,
+		):
+			result = classification.preview_classification("FILE-1")
+		file_doc.check_permission.assert_called_once_with("read")
+		classify.assert_not_called()
+		storage.assert_not_called()
+		self.assertEqual(result["storage_target"], "LOCAL_TEMPORARY")
+		self.assertIsNone(result["object"])
+
+	def test_preview_reports_saved_status_separately_from_expected_shared_policy(self):
+		from erpnext_s3_integration.object_storage import classification
+
+		file_doc = MagicMock()
+		file_doc.attached_to_doctype = "Sales Invoice"
+		file_doc.get.side_effect = {
+			"attached_to_doctype": "Sales Invoice",
+			"object_storage_key": "object-key",
+			"effective_retention_policy": "archive-delete",
+			"object_tag_status": "Pending",
+			"object_tagged_at": None,
+		}.get
+		with (
+			patch.object(classification, "_require_storage_manager"),
+			patch.object(frappe, "get_doc", return_value=file_doc),
+			patch.object(frappe, "get_single", return_value=frappe._dict(retention_rules=[])),
+			patch.object(classification, "classify_file", return_value=Classification("archive-delete", "Invoice")),
+			patch.object(classification, "_shared_classifications", return_value=[
+				Classification("archive-delete", "Invoice"),
+				Classification("permanent-hot", "Another rule"),
+			]),
+			patch.object(classification, "ObjectStorageService") as storage,
+		):
+			result = classification.preview_classification("FILE-1")
+		storage.assert_not_called()
+		self.assertEqual(result["object"], {"policy": "permanent-hot"})
+		self.assertEqual(result["applied_policy"], "archive-delete")
+		self.assertEqual(result["tag_status"], "Pending")
+		self.assertEqual(result["shared_references"], 2)
+
+	def test_attachment_tags_keep_only_retention_and_context(self):
+		from erpnext_s3_integration.object_storage import classification
+
+		ref = frappe._dict(name="FILE-1")
+		file_doc = frappe._dict(object_storage_key="key", object_storage_profile="profile")
+		profile = frappe._dict(environment="Development")
+		settings = frappe._dict(default_retention_policy="unclassified", retention_rules=[])
+		with (
+			patch.object(frappe, "get_doc", side_effect=[file_doc, profile]),
+			patch.object(frappe, "get_all", return_value=[ref]),
+			patch.object(frappe, "get_single", return_value=settings),
+			patch.object(frappe, "db") as db,
+			patch.object(frappe, "local", frappe._dict(site="test-site")),
+			patch.object(classification, "classify_file", return_value=Classification("permanent-hot", "Item")),
+			patch.object(classification, "ObjectStorageService") as service,
+			patch.object(classification, "now_datetime", return_value="2026-01-01 00:00:00"),
+		):
+			classification.tag_file_object("FILE-1")
+		tags = service.return_value.backend.put_tags.call_args.args[1]
+		self.assertEqual(set(tags), {"retention", "application", "environment", "site"})
+		self.assertEqual(tags["retention"], "permanent-hot")
+		values = db.set_value.call_args.args[2]
+		self.assertNotIn("retention_category", values)
+		self.assertEqual(values["retention_source"], "Item")

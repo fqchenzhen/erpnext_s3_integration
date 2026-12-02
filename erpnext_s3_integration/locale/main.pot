@@ -507,12 +507,6 @@ msgstr ""
 msgid "Cannot enable {0} with profile {1}:"
 msgstr ""
 
-#. Label of the category (Data) field in DocType 'Object Storage Retention
-#. Rule'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
-msgid "Category"
-msgstr ""
-
 #: erpnext_s3_integration/overrides/s3_file.py:109
 msgid "Changing object storage visibility is not supported. Re-upload the File instead."
 msgstr ""
@@ -1908,10 +1902,6 @@ msgstr ""
 msgid "Retention Policy"
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:150
-msgid "Retention Rule row {0} Category must be a non-sensitive machine label."
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:139
 msgid "Retention Rule row {0} Priority cannot be negative."
 msgstr ""
@@ -2368,12 +2358,6 @@ msgstr ""
 msgid "Use This Profile in Settings"
 msgstr ""
 
-#. Description of the 'Category' (Data) field in DocType 'Object Storage
-#. Retention Rule'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
-msgid "Use a non-sensitive machine label only; never enter customer names, IDs, or business content."
-msgstr ""
-
 #. Description of the 'File Extension' (Data) field in DocType 'Object Storage
 #. Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
@@ -2559,4 +2543,163 @@ msgid "Archive-keep lifecycle"
 msgstr ""
 
 msgid "Never delete"
+msgstr ""
+
+msgid "Duplicate default retention rule key."
+msgstr ""
+
+msgid "Loading retention rules…"
+msgstr ""
+
+msgid "Business Condition"
+msgstr ""
+
+msgid "Saved rules and app-managed conditions. Edit configured rules below and save to update this list."
+msgstr ""
+
+msgid "Other app-managed conditions: {0}"
+msgstr ""
+
+msgid "Storage Exceptions"
+msgstr ""
+
+msgid "These files remain local for native Frappe processing."
+msgstr ""
+
+msgid "Storage Target"
+msgstr ""
+
+msgid "Local Temporary"
+msgstr ""
+
+msgid "Local Filesystem"
+msgstr ""
+
+msgid "Classification Priority"
+msgstr ""
+
+msgid "Manual File Override takes precedence over configured rules. Rules match DocType and Field, DocType, MIME Type, then File Extension, with the lowest priority number first. App-managed conditions and shared references can only increase protection."
+msgstr ""
+
+msgid "Could not load rule details. Refresh to try again."
+msgstr ""
+
+msgid "Not Applicable"
+msgstr ""
+
+msgid "Base Policy"
+msgstr ""
+
+msgid "Base Rule"
+msgstr ""
+
+msgid "Condition"
+msgstr ""
+
+msgid "Shared References"
+msgstr ""
+
+msgid "Expected Object Policy"
+msgstr ""
+
+msgid "Applied Policy"
+msgstr ""
+
+msgid "Object Tagged At"
+msgstr ""
+
+msgid "User image stays hot"
+msgstr ""
+
+msgid "Employee image stays hot"
+msgstr ""
+
+msgid "Company logo stays hot"
+msgstr ""
+
+msgid "Customer image stays hot"
+msgstr ""
+
+msgid "Contact image stays hot"
+msgstr ""
+
+msgid "Item documents stay online"
+msgstr ""
+
+msgid "CRM Lead attachments stay online"
+msgstr ""
+
+msgid "CRM Deal attachments stay online"
+msgstr ""
+
+msgid "CRM organization attachments stay online"
+msgstr ""
+
+msgid "CRM task attachments stay online"
+msgstr ""
+
+msgid "CRM note attachments stay online"
+msgstr ""
+
+msgid "BOM documents stay online"
+msgstr ""
+
+msgid "Sales Invoice archive"
+msgstr ""
+
+msgid "Purchase Invoice archive"
+msgstr ""
+
+msgid "Sales Order archive"
+msgstr ""
+
+msgid "Purchase Order archive"
+msgstr ""
+
+msgid "Delivery Note archive"
+msgstr ""
+
+msgid "Purchase Receipt archive"
+msgstr ""
+
+msgid "Payment Entry archive"
+msgstr ""
+
+msgid "Journal Entry archive"
+msgstr ""
+
+msgid "Stock Entry archive"
+msgstr ""
+
+msgid "Quality Inspection archive"
+msgstr ""
+
+msgid "Expense Claim archive"
+msgstr ""
+
+msgid "Storage Policy Details"
+msgstr ""
+
+msgid "Current Storage"
+msgstr ""
+
+msgid "Not object-backed"
+msgstr ""
+
+msgid "Expected policy is calculated from current rules, including for eligible files not yet in object storage. Applied policy is the last recorded successful tagging result, not a live OSS check."
+msgstr ""
+
+msgid "Read Only"
+msgstr ""
+
+msgid "Default"
+msgstr ""
+
+msgid "Manual File Override"
+msgstr ""
+
+msgid "Object Tag Status"
+msgstr ""
+
+msgid "Pending"
 msgstr ""

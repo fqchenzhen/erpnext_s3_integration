@@ -365,6 +365,55 @@ function render_classification(frm) {
 	actions.find("[data-classification=preview]").on("click", preview_classification);
 	actions.find("[data-classification=recalculate]").on("click", recalculate_classification);
 	actions.find("[data-classification=edit]").on("click", () => expand_section(frm, "classification_rules_section"));
+	render_rule_overview(frm);
+}
+
+async function render_rule_overview(frm) {
+	const wrapper = frm.get_field("retention_rule_overview").$wrapper;
+	const target = frm.get_field("storage_exceptions_html").$wrapper;
+	const request = (frm._retention_rules_request || 0) + 1;
+	frm._retention_rules_request = request;
+	wrapper.empty().append($("<div>", { class: "text-muted", text: __("Loading retention rules…") }));
+	try {
+		const { message } = await frappe.call({
+			method: "erpnext_s3_integration.object_storage.classification.get_rule_details",
+			type: "GET",
+		});
+		if (frm._retention_rules_request !== request) return;
+		const cells = (values) => values.map(value => `<td>${escape_html(value ?? "")}</td>`).join("");
+		const body = (message.configured_rules || []).map(rule => `<tr>${cells([
+			Number(rule.enabled) ? __("Enabled") : __("Disabled"),
+			__(rule.rule_name), __(rule.scope),
+			[rule.reference_doctype ? __(rule.reference_doctype) : null, rule.reference_field, rule.mime_type, rule.file_extension].filter(Boolean).join(" / "),
+			rule.priority, rule.retention_policy,
+		])}</tr>`);
+		for (const rule of message.business_rules) {
+			body.push(`<tr>${cells([__("Read Only"), __(rule.rule_name), __("Business Condition"),
+				`${__(rule.reference_doctype)} · ${__(rule.condition)}`, "—", rule.retention_policy])}</tr>`);
+		}
+		wrapper.html(`<div class="object-storage-subsection">
+			<div class="object-storage-heading">${escape_html(__("Retention Rules"))}</div>
+			<p class="text-muted">${escape_html(__("Saved rules and app-managed conditions. Edit configured rules below and save to update this list."))}</p>
+			<div class="object-storage-rule-table"><table class="table table-bordered table-sm">
+				<thead><tr>${["Status", "Rule Name", "Scope", "Condition", "Priority", "Retention Policy"].map(label => `<th scope="col">${escape_html(__(label))}</th>`).join("")}</tr></thead>
+				<tbody>${body.join("")}</tbody>
+			</table></div>
+			${message.undocumented_resolvers.length ? `<p class="text-muted">${escape_html(__("Other app-managed conditions: {0}", [message.undocumented_resolvers.join(", ")]))}</p>` : ""}
+		</div>`);
+		const targetLabel = value => value === "LOCAL_TEMPORARY" ? __("Local Temporary") : __("Local Filesystem");
+		target.html(`<details><summary>${escape_html(__("Storage Exceptions"))}</summary>
+			<p class="text-muted">${escape_html(__("These files remain local for native Frappe processing."))}</p>
+			<table class="table table-bordered table-sm"><thead><tr><th scope="col">${escape_html(__("DocType"))}</th><th scope="col">${escape_html(__("Storage Target"))}</th></tr></thead>
+			<tbody>${message.storage_exceptions.map(row => `<tr>${cells([__(row.doctype), targetLabel(row.storage_target)])}</tr>`).join("")}</tbody></table>
+			</details>
+			<details><summary>${escape_html(__("Classification Priority"))}</summary>
+			<p class="text-muted">${escape_html(__("Manual File Override takes precedence over configured rules. Rules match DocType and Field, DocType, MIME Type, then File Extension, with the lowest priority number first. App-managed conditions and shared references can only increase protection."))}</p>
+			<p>permanent-hot → unclassified → archive-keep → archive-delete</p></details>`);
+	} catch (error) {
+		if (frm._retention_rules_request !== request) return;
+		wrapper.empty().append($("<div>", { class: "text-muted", text: __("Could not load rule details. Refresh to try again.") }));
+		target.empty();
+	}
 }
 
 function render_attachment_policy(frm) {
@@ -624,11 +673,38 @@ function preview_classification() {
 			args: values,
 			callback: ({ message }) => frappe.msgprint({
 				title: __("Classification Preview"),
-				message: `<p><strong>${escape_html(__("File Policy"))}</strong>: ${escape_html(message.file.policy)}</p><p><strong>${escape_html(__("Matched Source"))}</strong>: ${escape_html(message.file.source)}</p><p><strong>${escape_html(__("Shared Object Policy"))}</strong>: ${escape_html(message.object.policy)}</p>`,
-				indicator: message.object.policy === "unclassified" ? "orange" : "blue",
+				message: classification_preview_html(message),
+				indicator: message.tag_status === "Failed" || message.object?.policy === "unclassified" ? "orange" : "blue",
 			}),
 		});
 	}, __("Preview Classification"), __("Preview"));
+}
+
+function classification_preview_html(message) {
+	const unavailable = __("Not Applicable");
+	const target = {
+		OBJECT_STORAGE: __("Object Storage"),
+		LOCAL_TEMPORARY: __("Local Temporary"),
+		LOCAL_FILESYSTEM_REQUIRED: __("Local Filesystem"),
+	}[message.storage_target] || unavailable;
+	const rows = [
+		[__("Reference DocType"), message.reference_doctype],
+		[__("Storage Target"), target],
+		[__("Current Storage"), message.object_backed ? __("Object Storage") : __("Not object-backed")],
+		[__("Base Policy"), message.file?.base_policy],
+		[__("Base Rule"), message.file?.base_source ? __(message.file.base_source) : null],
+		[__("File Policy"), message.file?.policy],
+		[__("Matched Source"), message.file?.source ? __(message.file.source) : null],
+		[__("Condition"), message.file?.condition ? __(message.file.condition) : null],
+		[__("Shared References"), message.object_backed ? message.shared_references : null],
+		[__("Expected Object Policy"), message.object?.policy],
+		[__("Applied Policy"), message.applied_policy],
+		[__("Object Tag Status"), message.tag_status ? __(message.tag_status) : null],
+		[__("Object Tagged At"), message.tagged_at ? frappe.datetime.str_to_user(message.tagged_at) : null],
+	];
+	return `<table class="table table-bordered table-sm"><tbody>${rows.map(([label, value]) =>
+		`<tr><th scope="row">${escape_html(label)}</th><td>${escape_html(value ?? unavailable)}</td></tr>`
+	).join("")}</tbody></table><p class="text-muted">${escape_html(__("Expected policy is calculated from current rules, including for eligible files not yet in object storage. Applied policy is the last recorded successful tagging result, not a live OSS check."))}</p>`;
 }
 
 function recalculate_classification() {

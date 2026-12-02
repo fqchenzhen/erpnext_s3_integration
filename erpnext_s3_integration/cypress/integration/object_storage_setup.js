@@ -25,6 +25,8 @@ context("Object Storage Setup Assistant", () => {
 		cy.get('[data-fieldname="classification_help"]').should("contain.text", "archive-delete");
 		cy.findByRole("button", { name: "Guided" }).should("not.exist");
 		cy.findByRole("button", { name: "Advanced" }).should("not.exist");
+		cy.get("[data-fieldname=retention_rule_overview]").should("be.visible").and("contain.text", "Retention Rules");
+		cy.get("[data-fieldname=retention_rule_overview] th").should("not.contain.text", "Category");
 		cy.get("[data-fieldname=retention_rules]").should("not.be.visible");
 		cy.findByRole("button", { name: "Edit Classification Rules" }).click();
 		cy.get("[data-fieldname=retention_rules]").should("be.visible");

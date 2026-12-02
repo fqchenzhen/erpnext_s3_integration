@@ -56,6 +56,9 @@ class IntegrationTestObjectStorageSettings(IntegrationTestCase):
 		file_meta = frappe.get_meta("File")
 		self.assertTrue(file_meta.has_field("object_storage_profile"))
 		self.assertTrue(file_meta.has_field("retention_override"))
+		self.assertFalse(file_meta.has_field("retention_category"))
+		self.assertFalse(frappe.get_meta("Object Storage Retention Rule").has_field("category"))
+		self.assertTrue(frappe.get_meta("Object Storage Settings").has_field("retention_rule_overview"))
 
 	def test_assistant_has_two_core_and_two_optional_features(self):
 		from erpnext_s3_integration.object_storage.setup_assistant import build_setup_assistant
@@ -288,7 +291,6 @@ class IntegrationTestObjectStorageSettings(IntegrationTestCase):
 				"reference_doctype": "Item",
 				"reference_field": "not_a_real_field",
 				"retention_policy": "permanent-hot",
-				"category": "test",
 			},
 		)
 		with self.assertRaises(frappe.ValidationError):

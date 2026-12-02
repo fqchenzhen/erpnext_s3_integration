@@ -145,10 +145,6 @@ class ObjectStorageSettings(Document):
 			)
 		if row.mime_type and not re.fullmatch(r"[a-z0-9!#$&^_.+-]+/(?:[a-z0-9!#$&^_.+-]+|\*)", row.mime_type):
 			frappe.throw(_("Retention Rule row {0} has an invalid MIME Type.").format(row.idx))
-		if row.category and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", row.category):
-			frappe.throw(
-				_("Retention Rule row {0} Category must be a non-sensitive machine label.").format(row.idx)
-			)
 
 	def _validate_restore(self):
 		interval = cint(self.restore_check_interval_minutes)
@@ -325,7 +321,7 @@ def apply_recommended_storage_plan() -> dict:
 	settings.backup_cron = "0 2 * * *"
 	settings.backup_retention_days = 30
 	settings.lifecycle_reviewed = 0
-	sync_default_rules(settings)
+	sync_default_rules(settings, reset=True)
 	settings.retention_rules_reviewed = 1
 	settings.attachment_lifecycle_reviewed = 0
 	settings.save()

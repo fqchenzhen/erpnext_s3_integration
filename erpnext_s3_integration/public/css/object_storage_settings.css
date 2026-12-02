@@ -128,3 +128,15 @@
 		grid-template-columns: 1fr;
 	}
 }
+
+.object-storage-rule-table {
+	max-height: 28rem;
+	overflow: auto;
+}
+
+.object-storage-rule-table thead th {
+	position: sticky;
+	top: 0;
+	background: var(--card-bg);
+	z-index: 1;
+}

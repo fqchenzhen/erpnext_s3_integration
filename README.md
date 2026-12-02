@@ -151,7 +151,8 @@ The Cypress Desk test is at `erpnext_s3_integration/cypress/integration/object_s
 
 The Settings classification summary shows four policies: `permanent-hot`,
 `unclassified`, `archive-keep`, and `archive-delete`, in descending shared-object protection
-order. Category identifies business usage independently of retention.
+order. Attachment tags are limited to `retention`, `application`, `environment`, and `site`.
+The independent Backup Bucket keeps its existing backup tags.
 Business apps may raise the retention rank through the optional
 `object_storage_retention_resolvers` hook without importing the storage app.
 Only `archive-delete` automatically expires objects; authorized manual deletion
@@ -170,3 +171,34 @@ console setup instructions. Backup Lifecycle settings are unaffected.
 ## License
 
 MIT
+
+
+### Unified retention rules
+
+Attachment Classification shows one saved-rule overview containing configured
+rules and read-only app-managed conditions. Edit configured rules in the native
+child table under Edit Classification Rules, then save. The overview also
+explains local storage exceptions and precedence. Preview reports the current
+base rule, effective file/object policy, shared reference count, and last
+recorded successful tag status; it is read-only and not an OSS live check.
+
+The 23 built-in defaults comprise 12 online and 11 archive-delete rules.
+Item and CRM Lead/Deal/Organization use a single DocType-level rule covering
+images and attachments. User, Employee, Company, Customer and Contact retain
+field-specific image/logo rules. Rules for unavailable DocTypes are not seeded.
+Installed apps can supply plain default dictionaries through
+`object_storage_default_retention_rules` (key, name, policy, doctype, optional
+fieldname and priority). The defaults are editable; routine schema sync adds
+missing defaults without overwriting edited rows. Explicit reset/recommended
+plan restores shipped defaults and preserves custom rules. Removed app-owned
+keys are removed from the settings table.
+
+Dynamic protection continues to use `object_storage_retention_resolvers`.
+An optional `object_storage_retention_rule_descriptions` hook returns dictionaries
+with resolver, rule_name, reference_doctype, condition and retention_policy.
+Descriptions are read-only and never drive classification. Unlisted resolver
+methods remain visible as unspecified conditions. Golden supplies PS/FS defaults
+and the Problem Order description without a hard dependency. Deploy both apps
+together before migrating an isolated development Site. No historical retagging
+migration is included. Check external OSS rules and consumers before relying on
+the new four-tag attachment contract; the app never changes bucket rules.

@@ -6,6 +6,9 @@ RECOMMENDED_ATTACHMENT_LIFECYCLE = (30, 90, 0, 365)
 
 def after_migrate() -> None:
 	create_custom_fields(_custom_fields(), update=True)
+	# Remove the retired app-owned field definition; no historical data migration.
+	if frappe.db.exists("Custom Field", "File-retention_category"):
+		frappe.delete_doc("Custom Field", "File-retention_category", ignore_permissions=True)
 	_ensure_file_field_permissions()
 	_seed_missing_settings_defaults()
 	_enforce_security_defaults()
@@ -146,16 +149,9 @@ def _custom_fields() -> dict:
 				"read_only": 1,
 			},
 			{
-				"fieldname": "retention_category",
-				"fieldtype": "Data",
-				"insert_after": "effective_retention_policy",
-				"label": "Retention Category",
-				"read_only": 1,
-			},
-			{
 				"fieldname": "retention_source",
 				"fieldtype": "Data",
-				"insert_after": "retention_category",
+				"insert_after": "effective_retention_policy",
 				"label": "Retention Source",
 				"read_only": 1,
 			},

@@ -8,7 +8,7 @@ from frappe.tests import UnitTestCase
 from erpnext_s3_integration.file_hooks import write_file_to_object_storage
 from erpnext_s3_integration.object_urls import build_object_url, object_key_candidates
 from erpnext_s3_integration.overrides.s3_file import S3FileMixin
-from erpnext_s3_integration.storage_policy import StorageTarget, get_storage_target
+from erpnext_s3_integration.storage_policy import StorageTarget, get_storage_target, storage_exceptions
 
 FILESYSTEM_REQUIRED_DOCTYPES = (
 	"Transaction Deletion Record",
@@ -20,6 +20,11 @@ FILESYSTEM_REQUIRED_DOCTYPES = (
 
 
 class TestStoragePolicy(UnitTestCase):
+	def test_exception_overview_uses_runtime_policy(self):
+		self.assertEqual(len(storage_exceptions()), 6)
+		for row in storage_exceptions():
+			self.assertEqual(get_storage_target(frappe._dict(attached_to_doctype=row["doctype"])).value, row["storage_target"])
+
 	def test_storage_targets_are_centralized(self):
 		self.assertEqual(
 			get_storage_target(frappe._dict(attached_to_doctype="Prepared Report")),

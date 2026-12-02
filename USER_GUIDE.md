@@ -119,7 +119,7 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
 ## 七、附件、分类与长期冷存储
 
 **分类摘要**：在 Attachment Classification 展示四种策略：
-`permanent-hot`、`unclassified`、`archive-keep`、`archive-delete`。在线主数据图片与技术文件、CRM 业务附件采用 `permanent-hot`；普通交易附件采用 `archive-delete`；Problem Order 等受保护的业务附件采用 `archive-keep`。Category 独立表达业务类别；未知分类安全保留，仅 `archive-delete` 自动过期。授权手动删除仍遵循原有 File 权限与共享引用机制。
+`permanent-hot`、`unclassified`、`archive-keep`、`archive-delete`。在线主数据图片与技术文件、CRM 业务附件采用 `permanent-hot`；普通交易附件采用 `archive-delete`；Problem Order 等受保护的业务附件采用 `archive-keep`。未知分类安全保留，仅 `archive-delete` 自动过期。授权手动删除仍遵循原有 File 权限与共享引用机制。
 归档时间取上次有效 OSS 校验快照，未核验时不把推荐天数当作实际配置。
 
 
@@ -128,6 +128,7 @@ AccessKey 模式仅用于隔离的开发环境。Access Key ID 与 Secret 作为
 这里的“附件长期存储”不是把 `Backup` 文件夹再复制一份，也不是生成第二份附件备份；它是让 Attachment Bucket 中同一个对象在时间满足条件后，从 Standard 转换为 IA，再转换为 Archive。File 记录和 `/s3/{key}` 地址不变，进入 Archive 后通过 Object Restore Request 恢复临时可读副本。
 
 1. 在 Settings 打开 **Attachments / 附件**。连接状态、自动分类、Retention Rules 和附件长期冷存储都在这一个页签内。
+   Retention Rules 概览统一显示已保存的可编辑规则和应用管理的只读业务条件；点击 Edit Classification Rules 展开原生表格，保存后概览刷新。
 2. Attachment 是用户通过 Frappe 上传并实时写入 Attachment Bucket 的 File 对象，不是备份压缩包。Private 和 Public 附件都可以是对象存储附件，区别是 Frappe 权限与 Object Key 的 visibility 路径。
 3. Retention Classification 只判断附件应该保持热存储还是以后转冷，不决定附件存到哪个 Bucket：
    - `Rule Name` 只是便于管理员识别的名称，不参与匹配。
@@ -190,7 +191,7 @@ Backups 页面动态显示本地备份组上限、OSS 成功日期数量、最�
 3. `archive-keep`
 4. `archive-delete`
 
-如果多个 File 共用同一个内容哈希对象，对象标签采用最热策略。对象标签只有 retention、category、application、environment 和 site，不要把客户姓名、证件号或业务内容写入 category。
+如果多个 File 共用同一个内容哈希对象，对象标签采用最热策略。附件对象标签只有 retention、application、environment 和 site；不再维护附件 Category。备份对象的标签保持不变。
 
 ## 十、配置并演练归档恢复
 
@@ -238,3 +239,10 @@ Backups 页面动态显示本地备份组上限、OSS 成功日期数量、最�
 - Bucket 始终 Private + Block Public Access，无预签名直链、CDN 或浏览器直传。
 
 **附件 Lifecycle 页面（当前设计）**：仅展示上次经 OSS 验证的 `archive-delete` 和 `archive-keep` 实际配置及检查时间，提供“Check Again”和“Open OSS Console”；未核验时显示 `Not Verified`。旧建议天数字段仅用于生成控制台配置说明，不再显示为无法编辑的输入框。备份 Bucket Lifecycle 配置保持不变。
+
+
+### 规则维护与预览
+
+通用默认规则共 23 条（12 条在线、11 条交易归档）；Item、CRM Lead、CRM Deal、CRM Organization 各用一条 DocType 规则覆盖图片和附件。User、Employee、Company、Customer、Contact 仍只匹配指定图片字段。Golden 安装后另提供 PS、FS 两条可编辑默认规则，并在同一概览显示 Problem Order 只读条件。普通规则按权限编辑，动态条件由业务 App 所有，不能通过 Settings 禁用。常规同步保留已编辑默认行，显式恢复推荐值时重置内置规则，保留自定义规则。
+
+Storage Exceptions 从实际存储策略读取，展示必须留在本地的文件；Preview 显示当前基础策略、具体命中来源、预期对象策略、共享引用数、上次已应用策略和标签状态。预期结果不是实时 OSS 标签核验。已归档对象不会因修改标签而自动回到 Standard。开发阶段不执行历史数据迁移；两个 App 应一起升级，在隔离 Site 核验规则初始化、权限及实际 OSS 配置。

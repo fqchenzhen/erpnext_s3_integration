@@ -507,12 +507,6 @@ msgstr ""
 msgid "Cannot enable {0} with profile {1}:"
 msgstr ""
 
-#. Label of the category (Data) field in DocType 'Object Storage Retention
-#. Rule'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
-msgid "Category"
-msgstr ""
-
 #: erpnext_s3_integration/overrides/s3_file.py:109
 msgid "Changing object storage visibility is not supported. Re-upload the File instead."
 msgstr ""
@@ -828,13 +822,13 @@ msgstr ""
 #. Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "DocType"
-msgstr ""
+msgstr "单据类型"
 
 #. Option for the 'Scope' (Select) field in DocType 'Object Storage Retention
 #. Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "DocType and Field"
-msgstr ""
+msgstr "单据类型和字段"
 
 #. Label of the duration_ms (Int) field in DocType 'S3 Sync Log'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/s3_sync_log/s3_sync_log.json
@@ -1011,7 +1005,7 @@ msgstr ""
 #. Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "File Extension"
-msgstr ""
+msgstr "文件扩展名"
 
 #. Label of the file_name_snapshot (Data) field in DocType 'Object Restore
 #. Request'
@@ -1281,7 +1275,7 @@ msgstr "附件长期存储"
 #. Label of the mime_type (Data) field in DocType 'Object Storage Retention
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "MIME Type"
-msgstr ""
+msgstr "MIME 类型"
 
 #: erpnext_s3_integration/backup_hooks.py:255
 msgid "Marked backup group {0} as complete."
@@ -1622,7 +1616,7 @@ msgstr "预览某个附件"
 #. Label of the priority (Int) field in DocType 'Object Storage Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "Priority"
-msgstr ""
+msgstr "优先级"
 
 #: erpnext_s3_integration/object_storage/bucket_setup.py:142
 msgid "Private bucket"
@@ -1768,7 +1762,7 @@ msgstr "恢复点目标"
 #. Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "Reference DocType"
-msgstr ""
+msgstr "关联单据类型"
 
 #. Label of the reference_field (Data) field in DocType 'Object Storage
 #. Retention Rule'
@@ -1907,10 +1901,6 @@ msgstr "恢复会生成临时可读副本，并可能产生云服务请求与数
 msgid "Retention Policy"
 msgstr ""
 
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:150
-msgid "Retention Rule row {0} Category must be a non-sensitive machine label."
-msgstr ""
-
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_settings/object_storage_settings.py:139
 msgid "Retention Rule row {0} Priority cannot be negative."
 msgstr ""
@@ -2025,7 +2015,7 @@ msgstr "计划：{0}"
 #. Label of the scope (Select) field in DocType 'Object Storage Retention Rule'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
 msgid "Scope"
-msgstr ""
+msgstr "范围"
 
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.py:153
 msgid "Select a valid Environment before applying Jakarta settings."
@@ -2128,7 +2118,7 @@ msgstr "开始配置"
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.json
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/s3_sync_log/s3_sync_log.json
 msgid "Status"
-msgstr ""
+msgstr "状态"
 
 #. Label of the storage_class (Data) field in DocType 'Object Restore Request'
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_restore_request/object_restore_request.json
@@ -2366,12 +2356,6 @@ msgstr "请使用“保存、测试并启用”，系统会自动按正确顺序
 #: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_profile/object_storage_profile.js:12
 msgid "Use This Profile in Settings"
 msgstr "在设置中使用此配置档"
-
-#. Description of the 'Category' (Data) field in DocType 'Object Storage
-#. Retention Rule'
-#: erpnext_s3_integration/erpnext_s3_integration/doctype/object_storage_retention_rule/object_storage_retention_rule.json
-msgid "Use a non-sensitive machine label only; never enter customer names, IDs, or business content."
-msgstr ""
 
 #. Description of the 'File Extension' (Data) field in DocType 'Object Storage
 #. Retention Rule'
@@ -2663,3 +2647,162 @@ msgstr "长期保留归档生命周期"
 
 msgid "Never delete"
 msgstr "不自动删除"
+
+msgid "Duplicate default retention rule key."
+msgstr "默认保留规则标识重复。"
+
+msgid "Loading retention rules…"
+msgstr "正在加载保留规则…"
+
+msgid "Business Condition"
+msgstr "业务条件"
+
+msgid "Saved rules and app-managed conditions. Edit configured rules below and save to update this list."
+msgstr "此处展示已保存规则及应用管理的条件。请在下方编辑普通规则，保存后更新列表。"
+
+msgid "Other app-managed conditions: {0}"
+msgstr "其他由应用管理的条件：{0}"
+
+msgid "Storage Exceptions"
+msgstr "存储例外"
+
+msgid "These files remain local for native Frappe processing."
+msgstr "这些文件保留在本地，以支持 Frappe 原生处理。"
+
+msgid "Storage Target"
+msgstr "存储位置"
+
+msgid "Local Temporary"
+msgstr "本地临时存储"
+
+msgid "Local Filesystem"
+msgstr "本地文件系统"
+
+msgid "Classification Priority"
+msgstr "分类优先顺序"
+
+msgid "Manual File Override takes precedence over configured rules. Rules match DocType and Field, DocType, MIME Type, then File Extension, with the lowest priority number first. App-managed conditions and shared references can only increase protection."
+msgstr "人工文件覆盖优先于普通规则。普通规则按单据类型和字段、单据类型、MIME 类型、文件扩展名依次匹配，同类规则优先匹配较小的优先级数值。业务条件和共享引用只会提高保护等级。"
+
+msgid "Could not load rule details. Refresh to try again."
+msgstr "无法加载规则详情，请刷新后重试。"
+
+msgid "Not Applicable"
+msgstr "不适用"
+
+msgid "Base Policy"
+msgstr "基础保留策略"
+
+msgid "Base Rule"
+msgstr "基础规则"
+
+msgid "Condition"
+msgstr "条件"
+
+msgid "Shared References"
+msgstr "共享引用数"
+
+msgid "Expected Object Policy"
+msgstr "预期对象保留策略"
+
+msgid "Applied Policy"
+msgstr "上次应用的保留策略"
+
+msgid "Object Tagged At"
+msgstr "对象标签写入时间"
+
+msgid "User image stays hot"
+msgstr "用户头像保持在线"
+
+msgid "Employee image stays hot"
+msgstr "员工照片保持在线"
+
+msgid "Company logo stays hot"
+msgstr "公司标志保持在线"
+
+msgid "Customer image stays hot"
+msgstr "客户图片保持在线"
+
+msgid "Contact image stays hot"
+msgstr "联系人头像保持在线"
+
+msgid "Item documents stay online"
+msgstr "物料附件保持在线"
+
+msgid "CRM Lead attachments stay online"
+msgstr "CRM 线索附件保持在线"
+
+msgid "CRM Deal attachments stay online"
+msgstr "CRM 商机附件保持在线"
+
+msgid "CRM organization attachments stay online"
+msgstr "CRM 组织附件保持在线"
+
+msgid "CRM task attachments stay online"
+msgstr "CRM 任务附件保持在线"
+
+msgid "CRM note attachments stay online"
+msgstr "CRM 笔记附件保持在线"
+
+msgid "BOM documents stay online"
+msgstr "物料清单附件保持在线"
+
+msgid "Sales Invoice archive"
+msgstr "销售发票归档"
+
+msgid "Purchase Invoice archive"
+msgstr "采购发票归档"
+
+msgid "Sales Order archive"
+msgstr "销售订单归档"
+
+msgid "Purchase Order archive"
+msgstr "采购订单归档"
+
+msgid "Delivery Note archive"
+msgstr "发货单归档"
+
+msgid "Purchase Receipt archive"
+msgstr "采购收货单归档"
+
+msgid "Payment Entry archive"
+msgstr "收付款单归档"
+
+msgid "Journal Entry archive"
+msgstr "会计凭证归档"
+
+msgid "Stock Entry archive"
+msgstr "库存单据归档"
+
+msgid "Quality Inspection archive"
+msgstr "质量检验单归档"
+
+msgid "Expense Claim archive"
+msgstr "费用报销单归档"
+
+msgid "Storage Policy Details"
+msgstr "存储策略说明"
+
+msgid "Current Storage"
+msgstr "当前存储"
+
+msgid "Not object-backed"
+msgstr "未存储到对象存储"
+
+msgid "Expected policy is calculated from current rules, including for eligible files not yet in object storage. Applied policy is the last recorded successful tagging result, not a live OSS check."
+msgstr "预期策略根据当前规则计算，也适用于尚未上传到对象存储的合格文件；已应用策略是上次成功写入标签的记录，并非 OSS 实时核验结果。"
+
+msgid "Read Only"
+msgstr "只读"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "Manual File Override"
+msgstr "人工文件覆盖"
+
+msgid "Object Tag Status"
+msgstr "对象标签状态"
+
+msgid "Pending"
+msgstr "待处理"
