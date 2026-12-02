@@ -27,6 +27,9 @@ context("Object Storage Setup Assistant", () => {
 		cy.findByRole("button", { name: "Advanced" }).should("not.exist");
 		cy.get("[data-fieldname=retention_rule_overview]").should("be.visible").and("contain.text", "Retention Rules");
 		cy.get("[data-fieldname=retention_rule_overview] th").should("not.contain.text", "Category");
+		cy.get("[data-fieldname=retention_rule_overview]")
+			.should("contain.text", "Scope:")
+			.and("contain.text", "Priority:");
 		cy.get("[data-fieldname=retention_rules]").should("not.be.visible");
 		cy.get("[data-fieldname=retention_rule_overview]").within(() => {
 			cy.findByRole("button", { name: "Edit", exact: true }).click();

@@ -399,7 +399,16 @@ function render_rule_overview(frm) {
 	const body = (editing ? [] : (details?.configured_rules || [])).map(rule => `<tr>${cells([
 		Number(rule.enabled) ? __("Enabled") : __("Disabled"),
 		__(rule.rule_name),
-		[rule.reference_doctype ? __(rule.reference_doctype) : null, rule.reference_field, rule.mime_type, rule.file_extension].filter(Boolean).join(" / "),
+		[
+			rule.scope ? `${__("Scope")}: ${__(rule.scope)}` : null,
+			rule.reference_doctype ? __(rule.reference_doctype) : null,
+			rule.reference_field,
+			rule.mime_type,
+			rule.file_extension,
+			rule.priority !== undefined && rule.priority !== null
+				? `${__("Priority")}: ${rule.priority}`
+				: null,
+		].filter(Boolean).join(" / "),
 		rule.retention_policy,
 	])}</tr>`);
 	for (const rule of details?.business_rules || []) {
